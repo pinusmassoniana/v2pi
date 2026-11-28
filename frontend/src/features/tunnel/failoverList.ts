@@ -27,7 +27,7 @@ function stateOf(health: NodeHealth | undefined): { tone: PillTone; state: strin
 }
 
 export function failoverRows(
-  failover: FailoverState, nodes: readonly Node[], health: readonly NodeHealth[], subs: readonly Subscription[],
+  failover: Pick<FailoverState, "order" | "ok_since">, nodes: readonly Node[], health: readonly NodeHealth[], subs: readonly Subscription[],
   activeId: number | null, nowMs: number,
 ): FailoverRow[] {
   const rows: FailoverRow[] = [];

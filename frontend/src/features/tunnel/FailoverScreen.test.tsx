@@ -5,6 +5,8 @@ import { NODES, NODE_HEALTH, NOW_SEC, SUBS, mockApi } from "../../test/fixtures"
 import { renderApp } from "../../test/renderApp";
 import { failoverRows, fmtHealthy, moved } from "./failoverList";
 
+const NO_NODES = { active_node_id: null, active_on_list: false, nodes: [] };
+
 describe("failoverList", () => {
   it("joins the order with nodes, source, health and the healthy run, skipping deleted nodes", () => {
     const rows = failoverRows({ order: [2, 99, 1], ok_since: { "2": NOW_SEC - 900 } }, NODES, NODE_HEALTH, SUBS, 1, NOW_SEC * 1000);
@@ -25,7 +27,7 @@ describe("failoverList", () => {
 describe("Tunnel › Failover list", () => {
   it("adds, reorders and removes nodes through PUT /failover/order", async () => {
     const api$ = mockApi();
-    api$.getFailover.mockResolvedValue({ order: [1, 2], ok_since: {} });
+    api$.getFailover.mockResolvedValue({ order: [1, 2], ok_since: {}, ...NO_NODES });
     renderApp("/tunnel/failover");
     const list = await screen.findByRole("list", { name: "Failover order" });
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
@@ -54,7 +56,7 @@ describe("Tunnel › Failover list", () => {
 
   it("replaces the upstream-health card on the Overview once the list has nodes", async () => {
     const api$ = mockApi();
-    api$.getFailover.mockResolvedValue({ order: [2, 1], ok_since: {} });
+    api$.getFailover.mockResolvedValue({ order: [2, 1], ok_since: {}, ...NO_NODES });
     renderApp("/");
     const card = await screen.findByRole("region", { name: "Failover list" });
     expect(within(card).getAllByRole("listitem").map((li) => li.textContent)).toEqual([

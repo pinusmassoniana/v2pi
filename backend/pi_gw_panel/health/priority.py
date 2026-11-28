@@ -99,6 +99,47 @@ def fresh_ttl(store) -> float:
     return max(180.0, real_interval(store) * 3)
 
 
+def is_available(h, now: float, ttl: float) -> bool:
+    """A node failover may switch to: its last real check passed, no failures since, and fresh."""
+    return h is not None and bool(h.last_real_ok) and h.fail_count == 0 and health_fresh(h, now, ttl)
+
+
+def status_of(h, now: float, ttl: float) -> str:
+    """"up" / "down" / "stale" (last check older than the freshness window) / "unchecked"."""
+    if h is None or h.last_real_ok is None:
+        return "unchecked"
+    if not health_fresh(h, now, ttl):
+        return "stale"
+    return "up" if h.last_real_ok else "down"
+
+
+def snapshot(store, now: float) -> dict:
+    """The list as the API returns it: every node in priority order with its state, plus which
+    node the tunnel is on right now (which may be off the list after a manual pick)."""
+    order = live_order(store)
+    since = ok_since(store)
+    active_v = store.get_setting("active_node_id")
+    active_id = int(active_v) if active_v else None
+    health = {h.node_id: h for h in store.list_health()}
+    subs = {s.id: s.name for s in store.list_subscriptions()}
+    ttl = fresh_ttl(store)
+    nodes = []
+    for rank, nid in enumerate(order, 1):
+        node, h = store.get_node(nid), health.get(nid)
+        nodes.append({
+            "id": nid, "rank": rank, "name": node.name,
+            "subscription_id": node.subscription_id,
+            "source": "manual" if node.subscription_id is None
+            else subs.get(node.subscription_id, "subscription"),
+            "active": nid == active_id, "status": status_of(h, now, ttl),
+            "available": is_available(h, now, ttl),
+            "real_ms": h.last_real_ms if h else None, "fail_count": h.fail_count if h else 0,
+            "checked_at": h.checked_at if h else None, "healthy_since": since.get(nid),
+        })
+    return {"order": order, "ok_since": since, "active_node_id": active_id,
+            "active_on_list": active_id in order, "nodes": nodes}
+
+
 def decide(order: list[int], health: dict, active_id, since: dict[int, float], now: float, *,
            hysteresis: int, failback_sec: float, ttl: float) -> int | None:
     """Pure decision → the node to switch to, or None.
@@ -113,9 +154,7 @@ def decide(order: list[int], health: dict, active_id, since: dict[int, float], n
         return None
 
     def available(nid: int) -> bool:
-        h = health.get(nid)
-        return (h is not None and bool(h.last_real_ok) and h.fail_count == 0
-                and health_fresh(h, now, ttl))
+        return is_available(health.get(nid), now, ttl)
 
     ah = health.get(active_id)
     if ah is not None and ah.fail_count >= hysteresis:

@@ -1727,7 +1727,7 @@ def _validate_settings(state, data: dict) -> None:
 @router.get("/failover", response_model=FailoverOut)
 def get_failover(request: Request, _: None = Depends(require_auth)) -> FailoverOut:
     store = get_state(request).store
-    return FailoverOut(order=priority.live_order(store), ok_since=priority.ok_since(store))
+    return FailoverOut(**priority.snapshot(store, time.time()))
 
 
 @router.put("/failover/order", response_model=FailoverOut)
@@ -1741,7 +1741,7 @@ def put_failover_order(body: FailoverOrderIn, request: Request,
         raise HTTPException(422, f"no such node: {', '.join(map(str, missing))}")
     with apply_lock:
         priority.set_order(store, body.order)
-    return FailoverOut(order=priority.live_order(store), ok_since=priority.ok_since(store))
+    return FailoverOut(**priority.snapshot(store, time.time()))
 
 
 @router.put("/settings", response_model=SettingsOut)

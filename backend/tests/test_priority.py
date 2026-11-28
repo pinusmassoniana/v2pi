@@ -146,12 +146,33 @@ def test_failover_order_api(settings, stub_xray):
                        json={"name": f"n{i}", "address": f"1.2.3.{i}", "port": 443,
                              "uuid": "11111111-1111-1111-1111-111111111111"}).json()["id"]
            for i in (1, 2)]
-    assert client.get("/api/failover").json() == {"order": [], "ok_since": {}}
+    empty = client.get("/api/failover").json()
+    assert (empty["order"], empty["nodes"], empty["active_node_id"]) == ([], [], None)
     r = client.put("/api/failover/order", headers=headers, json={"order": [ids[1], ids[0]]})
     assert r.status_code == 200 and r.json()["order"] == [ids[1], ids[0]]
+    nodes = client.get("/api/failover").json()["nodes"]
+    assert [(n["id"], n["rank"], n["status"], n["source"], n["active"]) for n in nodes] == \
+        [(ids[1], 1, "unchecked", "manual", False), (ids[0], 2, "unchecked", "manual", False)]
     assert client.put("/api/failover/order", headers=headers,
                       json={"order": [ids[0], ids[0]]}).status_code == 422
     assert client.put("/api/failover/order", headers=headers, json={"order": [999]}).status_code == 422
     s = client.get("/api/settings").json()
     assert (s["failback_minutes"], s["failover_real_interval"], s["failover_probe_batch"]) == (20, 60, 3)
     assert client.put("/api/settings", headers=headers, json={"failover_probe_batch": 0}).status_code == 422
+
+
+def test_snapshot_reports_status_and_active(settings):
+    st = _state(settings)
+    a, b, c = _add(st, 1), _add(st, 2), _add(st, 3)
+    priority.set_order(st.store, [a, b, c])
+    st.store.set_setting("active_node_id", str(b))
+    stale = _up(c)
+    stale.checked_at = _ts(NOW - 600)
+    for h in (_down(a), _up(b), stale):
+        st.store.upsert_health(h)
+    priority.note_real(st.store, b, True, NOW - 100)
+    snap = priority.snapshot(st.store, NOW)
+    assert snap["active_node_id"] == b and snap["active_on_list"]
+    assert [(n["status"], n["available"], n["active"]) for n in snap["nodes"]] == \
+        [("down", False, False), ("up", True, True), ("stale", False, False)]
+    assert snap["nodes"][1]["healthy_since"] == NOW - 100

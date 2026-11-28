@@ -616,8 +616,8 @@ export function mockApi() {
     listProfiles: vi.spyOn(api, "listProfiles").mockResolvedValue(PROFILES),
     getSettings: vi.spyOn(api, "getSettings").mockResolvedValue(SETTINGS),
     putSettings: vi.spyOn(api, "putSettings").mockImplementation(async (patch: Partial<Settings>) => ({ ...SETTINGS, ...patch })),
-    getFailover: vi.spyOn(api, "getFailover").mockResolvedValue({ order: [], ok_since: {} }),
-    putFailoverOrder: vi.spyOn(api, "putFailoverOrder").mockImplementation(async (order: number[]) => ({ order, ok_since: {} })),
+    getFailover: vi.spyOn(api, "getFailover").mockResolvedValue({ order: [], ok_since: {}, active_node_id: null, active_on_list: false, nodes: [] }),
+    putFailoverOrder: vi.spyOn(api, "putFailoverOrder").mockImplementation(async (order: number[]) => ({ order, ok_since: {}, active_node_id: null, active_on_list: false, nodes: [] })),
     // Writes answer like the gateway, so a screen test never reaches the network by accident.
     apply: vi.spyOn(api, "apply").mockResolvedValue({ ok: true }),
     disconnect: vi.spyOn(api, "disconnect").mockResolvedValue({ ok: true }),

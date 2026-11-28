@@ -1002,7 +1002,25 @@ class FailoverOrderIn(StrictIn):
     order: list[int] = Field(max_length=200)
 
 
+class FailoverNodeOut(BaseModel):
+    id: int
+    rank: int                       # 1 = highest priority
+    name: str
+    subscription_id: int | None
+    source: str                     # subscription name, or "manual"
+    active: bool                    # the tunnel is on this node right now
+    status: Literal["up", "down", "stale", "unchecked"]
+    available: bool                 # failover may switch to it (up, no failures, fresh)
+    real_ms: int | None
+    fail_count: int
+    checked_at: str | None
+    healthy_since: float | None     # epoch seconds the current unbroken healthy run began
+
+
 class FailoverOut(BaseModel):
     order: list[int]
     # node id → epoch seconds its current unbroken run of successful real checks began
     ok_since: dict[int, float]
+    active_node_id: int | None = None
+    active_on_list: bool = False
+    nodes: list[FailoverNodeOut] = []

@@ -211,7 +211,15 @@ export interface GeoUpdate { ok: boolean; dataset: string; files: string[]; relo
 
 // --- Wave 2: per-node health ---
 /** GET /failover: the priority list, and since when (epoch s) each node has passed every real check. */
-export interface FailoverState { order: number[]; ok_since: Record<string, number> }
+export interface FailoverNode {
+  id: number; rank: number; name: string; subscription_id: number | null; source: string;
+  active: boolean; status: "up" | "down" | "stale" | "unchecked"; available: boolean;
+  real_ms: number | null; fail_count: number; checked_at: string | null; healthy_since: number | null;
+}
+export interface FailoverState {
+  order: number[]; ok_since: Record<string, number>;
+  active_node_id: number | null; active_on_list: boolean; nodes: FailoverNode[];
+}
 
 export interface NodeHealth {
   node_id: number; last_tcp_ok: boolean | null; last_tcp_ms: number | null;
