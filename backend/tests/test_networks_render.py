@@ -144,6 +144,28 @@ def test_net2_apply_installs_the_gateway_ruleset(gw):
     assert 'iifname "eth0.3" drop' in gw.net.applied[-1]       # off the gateway by default
 
 
+def test_net2_connect_tunnels_before_its_active_node_is_recorded(gw):
+    """apply_node calls apply_net BEFORE it writes active_node_id: the render must take the
+    peer as up from the call itself, or a fresh connect leaves the network held closed."""
+    from pi_gw_panel.controller import apply_net
+    v2 = gw.network(2)
+    assert not v2.store.get_setting("active_node_id")
+    res = apply_net(v2.settings, v2.net, v2.store)
+    assert res.ok, res.error
+    assert "tproxy ip to :52355" in gw.net.applied[-1]
+
+
+def test_net2_disconnect_drops_its_tproxy_before_active_node_is_cleared(gw):
+    """The disconnect route calls stop_net BEFORE it clears active_node_id: the peer must
+    render down, not keep tproxy pointing at the xray being stopped."""
+    from pi_gw_panel.controller import stop_net
+    v2 = gw.network(2)
+    v2.store.set_setting("active_node_id", "5")
+    res = stop_net(v2.settings, v2.net, v2.store)
+    assert res.ok, res.error
+    assert ":52355" not in gw.net.applied[-1]
+
+
 def test_sync_net_plan_keeps_peers_when_net1_is_down(gw):
     """Kill-switch off and network 1 disconnected is a teardown — but a teardown would wipe the
     other networks' rules too, so the gateway gets the guard (peers as they are) instead."""

@@ -1,6 +1,7 @@
 import ipaddress
 import logging
 import os
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from pi_gw_panel.config import Settings
 
@@ -118,6 +119,12 @@ class NetPlan:
         )
 
 
+# The network whose own apply/stop is re-rendering the gateway, and which way: {net_id: up}. Its
+# stored active_node_id lags the call (apply_node records it after the net step, disconnect clears
+# it after), so the call's own direction wins over the stored intent for that one network.
+PEER_INTENT: ContextVar[dict[int, bool] | None] = ContextVar("peer_intent", default=None)
+
+
 def peer_plans(s: Settings, store) -> tuple["NetPlan", ...]:
     """Every other client network's plan, for network 1's gateway render.
 
@@ -137,7 +144,10 @@ def peer_plans(s: Settings, store) -> tuple["NetPlan", ...]:
         if not (scoped.get_setting("segment_iface") and scoped.get_setting("segment_ip")):
             continue
         plan = NetPlan.from_store(scoped, net_settings(root, net_id))
-        out.append(replace(plan, tunnel_up=bool(scoped.get_setting("active_node_id"))))
+        up = (PEER_INTENT.get() or {}).get(net_id)
+        if up is None:
+            up = bool(scoped.get_setting("active_node_id"))
+        out.append(replace(plan, tunnel_up=up))
     return tuple(out)
 
 

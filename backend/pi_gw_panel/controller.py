@@ -8,7 +8,7 @@ from pi_gw_panel.xray_config.builder import build_config
 from pi_gw_panel.xray_config.tuning import resolve_profile
 from pi_gw_panel.xray_config.validate import ConfigManager
 from pi_gw_panel.xray_supervisor.supervisor import XraySupervisor
-from pi_gw_panel.net_control.plan import NetPlan, NetResult, net24, peer_plans
+from pi_gw_panel.net_control.plan import PEER_INTENT, NetPlan, NetResult, net24, peer_plans
 
 # Serializes everything that mutates the live xray + net state (config write, supervisor
 # reload, tproxy apply/teardown). Re-entrant so a route that already holds it can call
@@ -277,7 +277,7 @@ def apply_net(settings: Settings, net, store=None) -> NetResult:
     and reports, `sync_net`'s callers answer 502.
     """
     if settings.net_id != 1:
-        return _sync_gateway(settings, net, store)
+        return _sync_gateway(settings, net, store, peer_up=True)
     _note_net1_tunnel(net, True)
     if store is None:
         plan = NetPlan.from_settings(settings)
@@ -303,7 +303,7 @@ def _needs_guard(settings: Settings, store) -> bool:
     return _kill_switch_on(store) or _has_peers(settings, store)
 
 
-def _sync_gateway(settings: Settings, net, store) -> NetResult:
+def _sync_gateway(settings: Settings, net, store, *, peer_up: bool) -> NetResult:
     """A change in network 2..16 re-renders the ONE gateway ruleset, which is network 1's plan
     carrying every network as a peer. Network 1 keeps the mode its own last apply or stop chose
     (that one knew whether its xray runs: POST /xray/stop keeps the active node); before any,
@@ -312,9 +312,13 @@ def _sync_gateway(settings: Settings, net, store) -> NetResult:
     up = getattr(net, "net1_tunnel_up", None)
     if up is None:
         up = bool(root_store.get_setting("active_node_id"))
-    if up:
-        return apply_net(root, net, root_store)
-    return stop_net(root, net, root_store)
+    token = PEER_INTENT.set({**(PEER_INTENT.get() or {}), store.net_id: peer_up})
+    try:
+        if up:
+            return apply_net(root, net, root_store)
+        return stop_net(root, net, root_store)
+    finally:
+        PEER_INTENT.reset(token)
 
 
 def _note_net1_tunnel(net, up: bool) -> None:
@@ -354,7 +358,7 @@ def stop_net(settings: Settings, net, store=None) -> NetResult:
     intention to attempt one.
     """
     if settings.net_id != 1:
-        return _sync_gateway(settings, net, store)
+        return _sync_gateway(settings, net, store, peer_up=False)
     _note_net1_tunnel(net, False)
     try:
         guard = _needs_guard(settings, store)
