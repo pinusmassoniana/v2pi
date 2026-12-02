@@ -521,9 +521,9 @@ def build_node_config(node: Node, settings: Settings, store=None) -> dict:
         ipv6 = _ipv6_enabled(store)
         rw = _rw_inbound(store)
         domain_strategy = store.get_setting("routing_domain_strategy") or "IPIfNonMatch"
-        deny = _deny_nets(store, settings)
+        client_rules = _client_ip_rules(store, settings)
     else:
-        deny = []
+        client_rules = []
         profile, routing, tunneled, stats, dns_intercept, ipv6 = None, None, False, None, False, False
         cf_keep = True
         tailnet = False
@@ -534,15 +534,23 @@ def build_node_config(node: Node, settings: Settings, store=None) -> dict:
                         tunneled_fetch=tunneled, stats=stats, dns_intercept=dns_intercept,
                         domain_strategy=domain_strategy, ipv6_tproxy=ipv6, profile_explicit=explicit,
                         rw_inbound=rw, cf_tunnel_keep_ip=cf_keep,
-                        tailnet_failopen=tailnet, deny_nets=deny)
+                        tailnet_failopen=tailnet, client_ip_rules=client_rules)
 
 
-def _deny_nets(store, settings: Settings) -> list[str]:
-    """What this network's clients may not reach, for xray's routing. The nft forward rules don't
-    see these flows: xray sniffs a name and dials it from the Pi itself, so a name resolving to a
-    denied network, the home LAN or the Pi would otherwise leave through `geoip:private → direct`.
-    Denied networks' segments, the LAN unless allowed, the Pi's own addresses unless the network
-    may reach the gateway."""
+# Every private and carrier-grade-NAT range: where the Pi's own other addresses live (Docker
+# bridges, Tailscale), none of which a network off the gateway may reach.
+_PRIVATE_ALL = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7"]
+
+
+def _client_ip_rules(store, settings: Settings) -> list[tuple[list[str], str]]:
+    """xray routing for what this network's clients may and may not reach, as (ips, outbound)
+    in order. The nft forward rules don't see these flows: xray sniffs a name and dials it from
+    the Pi itself, so a name resolving to a denied network, the home LAN or the Pi would
+    otherwise leave through `geoip:private → direct`.
+
+    On the gateway: denied segments and the LAN unless allowed are blocked. Off it: the Pi's
+    known addresses are blocked, the allowed destinations go direct, and every other private
+    and CGNAT range is blocked — the Pi has addresses no list here can name."""
     if not hasattr(store, "get_access"):       # a test double: one network, nothing to deny
         return []
     from pi_gw_panel.net_control.render import _seg_prefix6
@@ -552,17 +560,19 @@ def _deny_nets(store, settings: Settings) -> list[str]:
     if own is None:                            # this network has no segment yet
         return []
     deny: list[str] = []
+    allow: list[str] = []
     for other in plans:
-        if other is own or str(other.net_id) in own.access:
+        if other is own:
             continue
-        deny += [n for n in (net24(other.segment_ip), _seg_prefix6(other)) if n]
+        nets = [n for n in (net24(other.segment_ip), _seg_prefix6(other)) if n]
+        (allow if str(other.net_id) in own.access else deny).extend(nets)
     lan = net24(own.mgmt_ip)
-    if "lan" not in own.access and lan:
-        deny.append(lan)
-    if not own.gateway_access:
-        deny += [f"{ip}/32" for ip in dict.fromkeys(
-            [own.mgmt_ip, *(p.segment_ip for p in plans)]) if ip]
-    return deny
+    if lan:
+        (allow if "lan" in own.access else deny).append(lan)
+    if own.gateway_access:
+        return [(deny, "block")] if deny else []
+    pi = [f"{ip}/32" for ip in dict.fromkeys([own.mgmt_ip, *(p.segment_ip for p in plans)]) if ip]
+    return [(pi, "block"), *([(allow, "direct")] if allow else []), (list(_PRIVATE_ALL), "block")]
 
 
 # The durable record that a committed narrowing of remote access has not yet reached the running

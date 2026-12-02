@@ -93,3 +93,55 @@ def test_delete_network_1_refused(api):
     c, h, _ = api
     assert c.delete("/api/networks/1", headers=h).status_code == 400
     assert c.delete("/api/networks/7", headers=h).status_code == 404
+
+
+def test_create_reapplies_every_networks_xray(api, monkeypatch):
+    """Each network's xray config names what it may not reach; a new segment changes that."""
+    from pi_gw_panel.api import networks
+    c, h, _ = api
+    seen = []
+    monkeypatch.setattr(networks, "reapply_active_node", lambda st: seen.append(st.store.net_id))
+    assert _new(c, h).status_code == 201
+    assert sorted(seen) == [1, 2]
+    seen.clear()
+    assert c.patch("/api/networks/2", json={"segment_ip": "192.168.21.1"},
+                   headers=h).status_code == 200
+    assert sorted(seen) == [1, 2]
+
+
+def test_patch_validates_before_writing(api):
+    c, h, state = api
+    assert _new(c, h, gateway_access=True).status_code == 201
+    r = c.patch("/api/networks/2", json={"gateway_access": False, "segment_ip": "bad"}, headers=h)
+    assert r.status_code == 422
+    assert state.network(2).store.gateway_access() is True
+
+
+def test_delete_refused_when_the_host_keeps_the_segment(api, monkeypatch):
+    from pi_gw_panel.net_control import provision
+    c, h, state = api
+    assert _new(c, h).status_code == 201
+    monkeypatch.setattr(provision, "retire_network", lambda st, n: ["eth0.3 still present"])
+    r = c.delete("/api/networks/2", headers=h)
+    assert r.status_code == 409 and "eth0.3" in r.text
+    assert [n["id"] for n in c.get("/api/networks").json()] == [1, 2]
+    assert state.network(2).store.get_setting("segment_iface") == "eth0.3"
+
+
+def test_replace_access_is_atomic(api):
+    import sqlite3
+    c, h, state = api
+    with pytest.raises(sqlite3.IntegrityError):
+        state.store.replace_access([(9, "lan"), (1, "lan")], {})   # network 9 does not exist
+    assert (1, "lan") in {tuple(r) for r in state.store.transaction().execute(
+        "SELECT src, dst FROM network_access").fetchall()}
+
+
+def test_lan_access_edit_reapplies_every_networks_xray(api, monkeypatch):
+    from pi_gw_panel.api import networks
+    c, h, _ = api
+    assert _new(c, h).status_code == 201
+    seen = []
+    monkeypatch.setattr(networks, "reapply_active_node", lambda st: seen.append(st.store.net_id))
+    assert c.put("/api/network", json={"lan_access_enabled": False}, headers=h).status_code == 200
+    assert sorted(seen) == [1, 2]

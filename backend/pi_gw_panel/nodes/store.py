@@ -399,20 +399,24 @@ class NodeStore:
     def delete_network(self, net_id: int) -> None:
         """Every row that belongs to network `net_id`; its settings and outgoing access rows go
         with the `networks` row (ON DELETE CASCADE), the rest are named here."""
-        for sql in ("DELETE FROM network_access WHERE dst = ?",
-                    "DELETE FROM routing_rules WHERE network_id = ?",
-                    "DELETE FROM traffic_minutes WHERE network_id = ?",
-                    "DELETE FROM nodes WHERE network_id = ?",
-                    "DELETE FROM conn_events WHERE network_id = ?",
-                    "DELETE FROM subscription_networks WHERE network_id = ?",
-                    "DELETE FROM network_settings WHERE network_id = ?",
-                    "DELETE FROM network_access WHERE src = ?",
-                    "DELETE FROM networks WHERE id = ?"):
-            self._conn.execute(sql, (str(net_id) if "dst" in sql else net_id,))
-        self._conn.commit()
+        with self.transaction():
+            for sql in ("DELETE FROM network_access WHERE dst = ?",
+                        "DELETE FROM routing_rules WHERE network_id = ?",
+                        "DELETE FROM traffic_minutes WHERE network_id = ?",
+                        "DELETE FROM nodes WHERE network_id = ?",
+                        "DELETE FROM conn_events WHERE network_id = ?",
+                        "DELETE FROM subscription_networks WHERE network_id = ?",
+                        "DELETE FROM network_settings WHERE network_id = ?",
+                        "DELETE FROM network_access WHERE src = ?",
+                        "DELETE FROM networks WHERE id = ?"):
+                self._conn.execute(sql, (str(net_id) if "dst" in sql else net_id,))
 
     def replace_access(self, rows: list[tuple[int, str]], gateway: dict[int, bool]) -> None:
-        """The whole access matrix and the gateway flags, in one commit."""
+        """The whole access matrix and the gateway flags, in one transaction."""
+        with self.transaction():
+            self._replace_access(rows, gateway)
+
+    def _replace_access(self, rows: list[tuple[int, str]], gateway: dict[int, bool]) -> None:
         self._conn.execute("DELETE FROM network_access")
         for row in rows:
             self._conn.execute("INSERT OR IGNORE INTO network_access(src, dst) VALUES(?, ?)", row)

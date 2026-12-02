@@ -420,8 +420,10 @@ def test_teardown_clears_every_network_mark():
 def test_peer_routing_failure_warns_without_failing_network_1():
     fake = FakeRun(fail="101")              # only the peer's table commands fail
     res = _backend(fake).apply_tproxy(_gateway_plan())
-    assert res.ok and "network 2" in res.warning
-    nft_loads = [i for c, i in fake.calls if c[:2] == ["nft", "-f"]]
-    assert len(nft_loads) == 1              # no fail-closed fallback over network 1's tunnel
+    assert res.ok and "network 2" in res.warning and "held closed" in res.warning
+    last = [i for c, i in fake.calls if c[:2] == ["nft", "-f"]][-1]
+    assert ":52345" in last                 # network 1's tunnel untouched
+    assert ":52355" not in last             # the peer is no longer redirected to a missing route…
+    assert 'iifname "eth0.3" ip daddr != {' in last   # …and cannot leak out direct either
     res = _backend(FakeRun(fail="101")).apply_guard(_gateway_plan())
-    assert res.ok and "network 2" in res.warning
+    assert res.ok and "held closed" in res.warning

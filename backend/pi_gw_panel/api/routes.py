@@ -2129,6 +2129,11 @@ def put_network(body: NetworkIn, request: Request,
                     net_result = sync_net(state)
                     if not net_result.ok:
                         raise RuntimeError(net_result.error or "network apply failed")
+                # Every network's xray config names the segments and LAN it may not reach.
+                if {"segment_ip", "lan_access_enabled"} & data.keys():
+                    from pi_gw_panel.api.networks import reapply_all
+                    for failure in reapply_all(root_of(state)):
+                        logger.warning("after the network edit, %s", failure)
         except Exception as exc:
             # The DB transaction has rolled back here. Reconcile the host from that previous
             # source of truth before reporting the candidate failure.

@@ -218,15 +218,36 @@ def test_xray_blocks_what_the_matrix_denies(gw):
     from pi_gw_panel.models import Node
     node = Node(id=1, name="n", address="1.2.3.4", port=443, uuid="u")
     v2 = gw.network(2)
-    seg1 = gw.settings.segment_ip.rsplit(".", 1)[0] + ".0/24"
-    hits, private = _client_block(build_node_config(node, v2.settings, v2.store))
-    assert len(hits) == 1 and hits[0][0] < private
-    ips = hits[0][1]["ip"]
-    assert seg1 in ips and "192.168.1.0/24" in ips                  # network 1 and the LAN
-    assert "192.168.1.120/32" in ips and "192.168.20.2/32" in ips   # the Pi itself
-    assert "192.168.20.0/24" not in ips                             # its own segment
+    # network 2 is off the gateway and allowed nowhere: the Pi, then every private range
+    rules = _client_rules(build_node_config(node, v2.settings, v2.store))
+    assert [tag for tag, _ in rules] == ["block", "block"]
+    assert "192.168.1.120/32" in rules[0][1] and "192.168.20.2/32" in rules[0][1]   # the Pi
+    assert "192.168.0.0/16" in rules[1][1]                 # network 1 and the LAN with it
     # network 1: LAN and gateway allowed, network 2 denied by default
     hits, _ = _client_block(build_node_config(node, gw.settings, gw.store))
     assert hits[0][1]["ip"] == ["192.168.20.0/24"]
     gw.store.transaction().execute("INSERT INTO network_access(src, dst) VALUES(1, '2')")
     assert _client_block(build_node_config(node, gw.settings, gw.store))[0] == []
+
+
+def _client_rules(cfg):
+    """The tproxy inbounds' rules ahead of geoip:private, minus the loopback block."""
+    rules = cfg["routing"]["rules"]
+    private = next(i for i, r in enumerate(rules) if r.get("ip") == ["geoip:private"])
+    return [(r["outboundTag"], r["ip"]) for r in rules[:private]
+            if "tproxy-in" in r.get("inboundTag", ()) and "127.0.0.0/8" not in r.get("ip", ())]
+
+
+def test_gateway_off_network_reaches_no_private_address_but_what_it_is_allowed(gw):
+    """Not just the Pi's known addresses: its Tailscale and Docker-bridge ones too, so every
+    private and CGNAT range is blocked behind the destinations the network may reach."""
+    from pi_gw_panel.controller import build_node_config
+    from pi_gw_panel.models import Node
+    node = Node(id=1, name="n", address="1.2.3.4", port=443, uuid="u")
+    v2 = gw.network(2)
+    gw.store.transaction().execute("INSERT INTO network_access(src, dst) VALUES(2, 'lan')")
+    rules = _client_rules(build_node_config(node, v2.settings, v2.store))
+    assert [tag for tag, _ in rules] == ["block", "direct", "block"]
+    assert "192.168.1.120/32" in rules[0][1]                 # the Pi first, even inside the LAN
+    assert rules[1][1] == ["192.168.1.0/24"]
+    assert {"100.64.0.0/10", "172.16.0.0/12", "10.0.0.0/8", "192.168.0.0/16"} <= set(rules[2][1])

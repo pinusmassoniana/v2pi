@@ -2,6 +2,7 @@ import json
 import logging
 import os
 import subprocess
+from dataclasses import replace
 
 from pi_gw_panel.config import MAX_NETWORKS, safe_int
 from pi_gw_panel.net_control.plan import NetPlan, NetResult, net24
@@ -185,7 +186,7 @@ class LinuxBackend:
                 failures = self._remove_v6_policy_routing(plan.fwmark, plan.table)
                 if failures:
                     raise RuntimeError("; ".join(failures))
-            peer_warning = self._sync_peer_routing(plan)
+            peer_warning, nft_text = self._hold_failed_peers(plan, nft_text, tunnel_up=True)
             forwarding_error = self._ensure_forward(
                 ipv6=plan.ipv6_enabled or any(p.ipv6_enabled for p in plan.peers))
             if forwarding_error:
@@ -200,18 +201,33 @@ class LinuxBackend:
         except RuntimeError as exc:
             return self._failed_apply(plan, nft_text, str(exc))
 
-    def _sync_peer_routing(self, plan: NetPlan) -> str:
+    def _sync_peer_routing(self, plan: NetPlan) -> dict[int, str]:
         """Each other network's policy routing follows its own tunnel: its mark → its table → lo
-        while it is up, removed while it is down. A peer's failure is a warning: it breaks that
-        network only, so it must not fail (and fall network 1 back to the guard) the apply."""
-        failures: list[str] = []
+        while it is up, removed while it is down. Returns {net_id: why} for the peers that
+        failed; it breaks those networks only, so it must not fail network 1's apply."""
+        failures: dict[int, str] = {}
         for peer in plan.peers:
             try:
-                failures += [f"network {peer.net_id}: {f}" for f in self._peer_routing(peer)]
+                left = self._peer_routing(peer)
             except (subprocess.CalledProcessError, OSError) as exc:
-                err = (getattr(exc, "stderr", None) or str(exc)).strip()
-                failures.append(f"network {peer.net_id}: {err}")
-        return "; ".join(failures)
+                left = [(getattr(exc, "stderr", None) or str(exc)).strip()]
+            if left:
+                failures[peer.net_id] = "; ".join(left)
+        return failures
+
+    def _hold_failed_peers(self, plan: NetPlan, nft_text: str, *, tunnel_up: bool) -> tuple[str, str]:
+        """A peer whose routing failed would have its marked traffic fall through to the main
+        table and out the WAN, unprotected, while it shows connected. Re-render it tunnel-down
+        with its kill-switch drop, so it is held closed instead. Returns (warning, ruleset)."""
+        failed = self._sync_peer_routing(plan)
+        if not failed:
+            return "", nft_text
+        held = replace(plan, peers=tuple(
+            replace(p, tunnel_up=False, kill_switch=True) if p.net_id in failed else p
+            for p in plan.peers))
+        text = self._nft_script(held, tunnel_up=tunnel_up)
+        self._run(["nft", "-f", "-"], input=text)
+        return "; ".join(f"network {n}: {why} — held closed" for n, why in failed.items()), text
 
     def _peer_routing(self, peer: NetPlan) -> list[str]:
         fw, tbl = f"0x{peer.fwmark:x}", str(peer.table)
@@ -250,7 +266,7 @@ class LinuxBackend:
         try:
             self._run(["nft", "-f", "-"], input=nft_text)
             failures = self._remove_policy_routing(plan.fwmark, plan.table)
-            peer_warning = self._sync_peer_routing(plan)
+            peer_warning, nft_text = self._hold_failed_peers(plan, nft_text, tunnel_up=False)
             if failures:
                 raise RuntimeError("; ".join(failures))
             # LAN access is independent of tunnel state; it is also secondary, so a failure to

@@ -120,13 +120,24 @@ def _iface(root, vlan_id: int) -> str:
 
 
 def _provision(root) -> str:
-    """Re-provision the host and re-render the gateway; a failure is the response's warning
-    (the network rows are committed either way, and the next pass retries)."""
+    """Re-provision the host, re-render the gateway and re-apply every network's xray (each
+    config names the segments, LAN and Pi addresses it may not reach). A failure is the
+    response's warning: the rows are committed either way, and the next pass retries."""
     result = provision.host_provision(root)
     if getattr(result, "ok", True) is False:
         return result.error or "host provisioning failed"
     net = sync_net(root)
-    return "" if net.ok else net.error
+    return "; ".join(w for w in ([] if net.ok else [net.error]) + reapply_all(root) if w)
+
+
+def reapply_all(root) -> list[str]:
+    """Re-apply every network's running xray; returns one line per network that failed."""
+    failures = []
+    for net_id in root.network_ids():
+        res = reapply_active_node(root.network(net_id))
+        if res is not None and not res.ok:
+            failures.append(f"network {net_id}: {res.error}")
+    return failures
 
 
 # --- endpoints ---
@@ -178,24 +189,23 @@ def _patch(root, net_id: int, body: ClientNetworkPatch) -> str:
     data = body.model_dump(exclude_none=True)
     with apply_lock:
         _row(root, net_id)
-        root.store.update_network(net_id, **{k: (int(v) if isinstance(v, bool) else v)
-                                             for k, v in data.items()
-                                             if k in ("name", "accent", "gateway_access")})
         segment = {k: data[k] for k in ("segment_ip", "dhcp_start", "dhcp_end") if k in data}
-        if segment:
+        if segment:                     # validated before anything is written
             plan = NetPlan.from_store(root.network(net_id).store, root.network(net_id).settings)
-            ip, start, end = _segment(root, net_id, segment.get("segment_ip", plan.segment_ip),
-                                      segment.get("dhcp_start", plan.dhcp_start),
-                                      segment.get("dhcp_end", plan.dhcp_end))
-            store = root.store.scoped(net_id)
-            for key, value in (("segment_ip", ip), ("dhcp_start", start), ("dhcp_end", end)):
-                store.set_setting(key, value)
-        warning = _provision(root) if segment or "gateway_access" in data else ""
-        if "gateway_access" in data:        # the Pi's addresses are blocked in its xray config
-            res = reapply_active_node(root.network(net_id))
-            if res is not None and not res.ok:
-                warning = "; ".join(w for w in (warning, res.error) if w)
-        return warning
+            new_ip = segment.get("segment_ip", plan.segment_ip)
+            moved = net24(new_ip) != net24(plan.segment_ip)   # a new /24 gets the default pool
+            ip, start, end = _segment(root, net_id, new_ip,
+                                      segment.get("dhcp_start", None if moved else plan.dhcp_start),
+                                      segment.get("dhcp_end", None if moved else plan.dhcp_end))
+        with root.store.transaction():
+            root.store.update_network(net_id, **{k: (int(v) if isinstance(v, bool) else v)
+                                                 for k, v in data.items()
+                                                 if k in ("name", "accent", "gateway_access")})
+            if segment:
+                store = root.store.scoped(net_id)
+                for key, value in (("segment_ip", ip), ("dhcp_start", start), ("dhcp_end", end)):
+                    store.set_setting(key, value)
+        return _provision(root) if segment or "gateway_access" in data else ""
 
 
 @router.patch("/networks/{net_id}", response_model=ClientNetworkOut)
@@ -206,13 +216,24 @@ async def patch_network(net_id: int, body: ClientNetworkPatch, request: Request,
     return await anyio.to_thread.run_sync(_out, root, _row(root, net_id), warning)
 
 
+def _retire(root, net_id: int) -> None:
+    """Take the network's segment off the host first. Anything left behind refuses the delete:
+    its rows hold the only record of what is still owed a removal, and with the network gone no
+    rule would cover that interface any more. The segment is put back so the network keeps
+    working as it was."""
+    with apply_lock:
+        _row(root, net_id)
+        failures = provision.retire_network(root, net_id)
+        if failures:
+            _provision(root)
+            raise HTTPException(409, "the network's segment could not be removed from the host, "
+                                     "so nothing was deleted: " + "; ".join(failures))
+
+
 def _delete(root, net_id: int) -> None:
     with apply_lock:
         view = root.network(net_id)
         view.supervisor.stop()
-        failures = provision.retire_network(root, net_id)
-        if failures:
-            log.warning("network %s retired with leftovers: %s", net_id, "; ".join(failures))
         root.store.delete_network(net_id)
         remove_network(root, net_id)
         net_dir = os.path.dirname(view.settings.config_path)
@@ -229,7 +250,7 @@ async def delete_network(net_id: int, request: Request, _: None = Depends(requir
     root = request.app.state.app_state
     if net_id == 1:
         raise HTTPException(400, "network 1 cannot be deleted")
-    _row(root, net_id)
+    await anyio.to_thread.run_sync(_retire, root, net_id)
     await stop_components(request.app, net_id)
     await anyio.to_thread.run_sync(_delete, root, net_id)
     return Response(status_code=204)
@@ -249,24 +270,22 @@ def get_access(request: Request, _: None = Depends(require_auth)):
 
 
 def _put_access(root, body: AccessIO) -> AccessIO:
-    ids = set(root.store.network_ids())
-    for src, dst in body.rows:
-        if src not in ids or (dst != "lan" and (not dst.isdigit() or int(dst) not in ids)):
-            raise HTTPException(422, f"unknown network in access row {src} → {dst}")
-        if dst == str(src):
-            raise HTTPException(422, "a network does not need access to itself")
-    if not set(body.gateway) <= ids:
-        raise HTTPException(422, "unknown network in gateway flags")
     with apply_lock:
+        ids = set(root.store.network_ids())
+        for src, dst in body.rows:
+            if src not in ids or (dst != "lan" and (not dst.isdigit() or int(dst) not in ids)):
+                raise HTTPException(422, f"unknown network in access row {src} → {dst}")
+            if dst == str(src):
+                raise HTTPException(422, "a network does not need access to itself")
+        if not set(body.gateway) <= ids:
+            raise HTTPException(422, "unknown network in gateway flags")
         root.store.replace_access(list(body.rows), body.gateway)
         res = sync_net(root)
-        if not res.ok:
-            raise HTTPException(502, res.error)
         # Every network's xray config carries what its matrix denies (see `_deny_nets`).
-        for net_id in root.network_ids():
-            applied = reapply_active_node(root.network(net_id))
-            if applied is not None and not applied.ok:
-                raise HTTPException(502, f"network {net_id}: {applied.error}")
+        failures = ([] if res.ok else [res.error]) + reapply_all(root)
+        if failures:
+            raise HTTPException(502, "the access matrix was saved but not fully applied: "
+                                     + "; ".join(failures))
     return _access(root)
 
 
