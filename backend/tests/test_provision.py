@@ -3305,3 +3305,60 @@ def test_a_retained_entry_is_reported_once_a_pass_and_not_once_a_read(monkeypatc
     assert len([r for r in caplog.records
                 if "eth0.2/x 192.168.7.2/24" in r.getMessage()]) == 1
     assert store.get_setting(provision.STALE_KEY) == "eth0.2/x 192.168.7.2/24"
+
+
+# --- several client networks -------------------------------------------------------------------
+
+def _two_network_store(addressed=True):
+    store = _store()
+    store.set_setting("manage_segment", "1")
+    store.transaction().execute("INSERT INTO networks(id, name, vlan_id, iface) VALUES(2, 'B', 3, 'eth0.3')")
+    if addressed:
+        s2 = store.scoped(2)
+        s2.set_setting("segment_iface", "eth0.3")
+        s2.set_setting("segment_ip", "192.168.20.2")
+        s2.set_setting("dhcp_start", "192.168.20.30")
+        s2.set_setting("dhcp_end", "192.168.20.200")
+    return store
+
+
+def test_host_provision_provisions_every_addressed_network():
+    host = FakeHost(existing={"eth0", "eth0.2"})
+    store = _two_network_store()
+    dnsmasq, net = _Dnsmasq(), LinuxBackend(host)
+    result = provision.host_provision(_State(store, net, dnsmasq))
+    cmds = [["ip"] + _strip_flags(c) for c in host.cmds()]
+    assert result.ok, result.error
+    assert ["ip", "link", "add", "link", "eth0", "name", "eth0.3", "type", "vlan", "id", "3"] in cmds
+    assert any(c[:3] == ["ip", "addr", "replace"] and "192.168.20.2/24" in c and "eth0.3" in c
+               for c in cmds)
+    up = cmds.index(["ip", "link", "set", "eth0.3", "up"])
+    assert up >= 0
+    # the gateway ruleset named the new interface before it was raised
+    assert any("eth0.3" in _enforced_ifaces(t) for t in net.applied)
+    assert "interface=eth0.3" in dnsmasq.applied[-1]
+    assert store.scoped(2).get_setting("managed_segment_link") == "eth0.3"
+    assert store.get_setting("managed_segment_link") in (None, "")
+
+
+def test_unaddressed_network_is_left_alone():
+    host = FakeHost(existing={"eth0", "eth0.2"})
+    result = provision.host_provision(_State(_two_network_store(addressed=False),
+                                             LinuxBackend(host), _Dnsmasq()))
+    assert result.ok
+    assert not any("eth0.3" in c for c in host.cmds())
+
+
+def test_a_failing_extra_network_does_not_block_network_1():
+    class NoVlan3(FakeHost):
+        def __call__(self, cmd, input=None):
+            if "eth0.3" in cmd and "add" in cmd:
+                self.calls.append(cmd)
+                raise subprocess.CalledProcessError(1, cmd, stderr="refused")
+            return super().__call__(cmd, input)
+    host = NoVlan3(existing={"eth0", "eth0.2"})
+    dnsmasq = _Dnsmasq()
+    result = provision.host_provision(_State(_two_network_store(), LinuxBackend(host), dnsmasq))
+    assert not result.ok and "network 2" in result.error
+    assert any(c[-1] == "eth0.2" or "eth0.2" in c for c in host.cmds())
+    assert ["ip", "link", "set", "eth0.3", "up"] not in [["ip"] + _strip_flags(c) for c in host.cmds()]

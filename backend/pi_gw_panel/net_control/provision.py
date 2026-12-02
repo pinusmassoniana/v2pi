@@ -4024,7 +4024,8 @@ def _provision_segment(state, run, pd, dnsmasq) -> tuple[NetResult, bool]:
         # the next pass acts on. The staged ruleset covers it either way.
         # `superseded.names` is the whole set here, proven above: taking an interface away from
         # NetworkManager on a short list is how the one the panel still addresses gets handed back.
-        ensure_nm_unmanaged(plan.segment_iface, run=run, also=superseded.names)  # 4
+        ensure_nm_unmanaged(plan.segment_iface, run=run,                        # 4
+                            also=(*superseded.names, *extra_segment_ifaces(store)))
         activate_segment_link(plan, run=run)                                    # 5
         if dnsmasq is not None and (store.get_setting("manage_dnsmasq") or "1") == "1":
             dnsmasq.apply(render_dnsmasq(plan))                                 # 6
@@ -4061,7 +4062,7 @@ def _provision_segment(state, run, pd, dnsmasq) -> tuple[NetResult, bool]:
         managed = superseded_state(store, plan.segment_iface)
         remaining = enforcement_cover(store, plan.segment_iface)
         if superseded.names and managed.may_narrow:                             # 7 (the drop-in)
-            ensure_nm_unmanaged(plan.segment_iface, run=run)
+            ensure_nm_unmanaged(plan.segment_iface, run=run, also=extra_segment_ifaces(store))
         if superseded.names and remaining.may_narrow:                           # 7 (the ruleset)
             narrow = apply_enforcement(state, plan)
         elif superseded.names and not remaining.known:
@@ -4088,6 +4089,79 @@ def _provision_segment(state, run, pd, dnsmasq) -> tuple[NetResult, bool]:
     # match must not commit as a success.
     return _set_result(state, _provision_result(link_failures, addrs.reasons, records=records,
                                                 applied=addrs.applied, enforcement=narrow)), stop_pd
+
+
+def _extra_plans(state) -> list[tuple[int, object, NetPlan]]:
+    """(net_id, scoped store, plan) for every client network other than 1 whose own segment
+    interface and address are stored. A network without them is skipped: its plan would fall back
+    to network 1's Settings and name network 1's interface."""
+    from pi_gw_panel.config import net_settings
+    store, out = state.store, []
+    for net_id in store.network_ids() if hasattr(store, "network_ids") else ():
+        if net_id == 1:
+            continue
+        scoped = store.scoped(net_id)
+        iface = scoped.get_setting("segment_iface")
+        if not (iface and scoped.get_setting("segment_ip")):
+            continue
+        plan = NetPlan.from_store(scoped, net_settings(state.settings, net_id))
+        if plan.segment_iface == NetPlan.from_store(store, state.settings).segment_iface:
+            _log.error("network %s names network 1's interface %s; not provisioned", net_id, iface)
+            continue
+        out.append((net_id, scoped, plan))
+    return out
+
+
+def extra_segment_ifaces(store) -> tuple[str, ...]:
+    """Every other network's stored segment interface — kept out of NetworkManager's hands."""
+    if not hasattr(store, "network_ids"):
+        return ()
+    names = []
+    for net_id in store.network_ids():
+        if net_id != 1:
+            iface = store.scoped(net_id).get_setting("segment_iface")
+            if iface and _IFACE_RE.fullmatch(iface):
+                names.append(iface)
+    return tuple(names)
+
+
+def _prepare_extra_segments(state, run) -> tuple[list, list[str]]:
+    """Create each other network's VLAN (down) and put its addresses on it. One network failing
+    never stops the others or network 1; each failure is reported by network."""
+    prepared, failures = [], []
+    for net_id, scoped, plan in _extra_plans(state):
+        try:
+            ensure_segment_link(scoped, plan, run=run)
+            addrs = reconcile_segment_addresses(scoped, plan, run=run)
+            if addrs.applied:
+                prepared.append((net_id, plan))
+            failures += [f"network {net_id}: {why}" for why in addrs.reasons]
+            if not addrs.applied and not addrs.reasons:
+                failures.append(f"network {net_id}: segment addresses not applied")
+        except Exception as exc:
+            _log.warning("provisioning network %s failed: %s", net_id, exc, exc_info=True)
+            failures.append(f"network {net_id}: {getattr(exc, 'stderr', None) or exc}")
+    return prepared, failures
+
+
+def _raise_extra_segments(state, run, prepared) -> list[str]:
+    """Bring the prepared networks up, once the gateway ruleset that names them is installed.
+    The proof is a fresh sync of that ruleset: if it does not go on, nothing is raised."""
+    if not prepared:
+        return []
+    from pi_gw_panel.controller import sync_net
+    synced = sync_net(state)
+    if not synced.ok:
+        return [f"network {net_id}: not raised, the gateway ruleset did not install: {synced.error}"
+                for net_id, _ in prepared]
+    failures = []
+    for net_id, plan in prepared:
+        try:
+            activate_segment_link(plan, run=run)
+        except Exception as exc:
+            _log.warning("raising network %s failed: %s", net_id, exc, exc_info=True)
+            failures.append(f"network {net_id}: {getattr(exc, 'stderr', None) or exc}")
+    return failures
 
 
 def host_provision(state) -> NetResult:
@@ -4128,7 +4202,16 @@ def host_provision(state) -> NetResult:
                 result = _set_result(state, _provision_result(link_failures, addr_failures,
                                                              records=records))
             else:
+                # The other networks' links and addresses go on FIRST (links created down), so
+                # network 1's pass renders one gateway ruleset and one dnsmasq that already name
+                # them; they are raised only after that ruleset is proven installed.
+                prepared, extra_failures = _prepare_extra_segments(state, run)
                 result, stop_pd = _provision_segment(state, run, pd, dnsmasq)
+                extra_failures += _raise_extra_segments(state, run, prepared)
+                if extra_failures:
+                    result = _set_result(state, NetResult(
+                        ok=False, rendered=result.rendered, warning=result.warning,
+                        error="; ".join(p for p in (result.error, *extra_failures) if p)))
         except Exception as exc:    # never crash boot on a provisioning hiccup
             _log.warning("host_provision failed: %s", exc)
             result = _set_result(state, NetResult(ok=False, error=str(exc)))
