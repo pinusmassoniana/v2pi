@@ -25,6 +25,8 @@ export const keys = {
   audit: ["audit"] as const,
   logs: (source: string, lines: number) => ["logs", source, lines] as const,
   trafficHistory: (windowSec: number) => ["trafficHistory", windowSec] as const,
+  networks: ["networks"] as const,
+  access: ["access"] as const,
 };
 
 const HISTORY_MAX_POINTS = 1200;
@@ -50,6 +52,8 @@ export const queries = {
   routingPresets: () => queryOptions({ queryKey: keys.routingPresets, queryFn: () => api.listRoutingPresets() }),
   // The signal aborts a GET that a write's invalidation cancelled, so it can never land over the write's reply.
   network: () => queryOptions({ queryKey: keys.network, queryFn: ({ signal }) => api.getNetwork(signal) }),
+  networks: () => queryOptions({ queryKey: keys.networks, queryFn: () => api.listNetworks() }),
+  access: () => queryOptions({ queryKey: keys.access, queryFn: () => api.getAccess() }),
   rw: () => queryOptions({ queryKey: keys.rw, queryFn: () => api.getRw() }),
   settings: () => queryOptions({ queryKey: keys.settings, queryFn: () => api.getSettings() }),
   failover: () => queryOptions({ queryKey: keys.failover, queryFn: () => api.getFailover() }),

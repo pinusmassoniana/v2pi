@@ -2,7 +2,7 @@ export type AppPath =
   | "/" | "/traffic"
   | "/nodes" | "/nodes/subscriptions"
   | "/tunnel/routing" | "/tunnel/anti-dpi" | "/tunnel/health" | "/tunnel/failover"
-  | "/gateway/network" | "/gateway/remote-access"
+  | "/gateway/networks" | "/gateway/network" | "/gateway/remote-access"
   | "/system/backups" | "/system/access" | "/system/logs" | "/system/panel";
 
 export type SectionId = "home" | "nodes" | "tunnel" | "gateway" | "system";
@@ -17,7 +17,7 @@ export const SECTIONS: readonly Section[] = [
     id: "tunnel", label: "Tunnel",
     tabs: [{ label: "Routing", to: "/tunnel/routing" }, { label: "Anti-DPI", to: "/tunnel/anti-dpi" }, { label: "Health & failover", to: "/tunnel/health" }, { label: "Failover list", to: "/tunnel/failover" }],
   },
-  { id: "gateway", label: "Gateway", tabs: [{ label: "Network", to: "/gateway/network" }, { label: "Remote access", to: "/gateway/remote-access" }] },
+  { id: "gateway", label: "Gateway", tabs: [{ label: "Networks", to: "/gateway/networks" }, { label: "Network", to: "/gateway/network" }, { label: "Remote access", to: "/gateway/remote-access" }] },
   {
     id: "system", label: "System",
     tabs: [
@@ -45,8 +45,11 @@ export function isNodeDetail(pathname: string): boolean {
   return NODE_DETAIL.test(pathname);
 }
 
+const NETWORK_DETAIL = /^\/gateway\/networks\/[^/]+$/;
+
 export function isTabActive(to: AppPath, pathname: string): boolean {
   if (to === "/nodes" && isNodeDetail(pathname)) return true;
+  if (to === "/gateway/networks" && NETWORK_DETAIL.test(pathname)) return true;
   return pathname === to;
 }
 
@@ -56,6 +59,7 @@ export function sectionForPath(pathname: string): Section {
 
 export function titleForPath(pathname: string): string {
   if (isNodeDetail(pathname)) return "Node";
+  if (NETWORK_DETAIL.test(pathname)) return "Network";
   for (const section of SECTIONS) {
     for (const tab of section.tabs) if (tab.to === pathname) return tab.label;
   }

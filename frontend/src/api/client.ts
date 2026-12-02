@@ -1,3 +1,5 @@
+import { scopedPath } from "./scope";
+
 export interface Status {
   running: boolean; pid: number | null; active_node_id: number | null; xray_state: string;
   active_since: number | null; last_failover_at: number | null; prev_active_node_id: number | null; server_now: number;
@@ -10,7 +12,27 @@ export interface Status {
   config_drift?: "ok" | "drift" | "unknown";
   tunnel_online?: boolean | null; failover_ready?: boolean; eligible_standby_count?: number;
   active_health_fresh?: boolean; health_enabled?: boolean; failover_enabled?: boolean; failovers_24h?: number | null;
+  /** Every client network, whichever one this status is about. */
+  networks?: NetworkBrief[];
 }
+export interface NetworkBrief {
+  id: number; name: string; accent: string; vlan_id: number | null;
+  state: "connected" | "disconnected"; active_node_id: number | null; active_since: number | null;
+  failover_enabled: boolean; xray_running: boolean;
+}
+/** GET /networks: one client network (a VLAN with its own xray). Network 1 is the original segment. */
+export interface ClientNetwork {
+  id: number; name: string; accent: string; vlan_id: number | null; iface: string;
+  gateway_access: boolean; enabled: boolean; segment_ip: string; dhcp_start: string; dhcp_end: string;
+  state: string; active_node_id: number | null; warning: string;
+}
+export interface ClientNetworkIn {
+  name: string; accent?: string; vlan_id: number; segment_ip: string;
+  dhcp_start?: string; dhcp_end?: string; gateway_access?: boolean; copy_from?: number | null;
+}
+export type ClientNetworkPatch = Partial<Pick<ClientNetwork, "name" | "accent" | "gateway_access" | "segment_ip" | "dhcp_start" | "dhcp_end">>;
+/** Directional: [from, to] where to is a network id as a string or "lan". `gateway` = may reach the Pi itself. */
+export interface NetworkAccess { rows: [number, string][]; gateway: Record<string, boolean>; }
 export interface Node {
   id: number; name: string; address: string; port: number; uuid: string;
   /** B4: "vless" | "trojan" | "shadowsocks". The credential itself never comes back — only
@@ -21,6 +43,8 @@ export interface Node {
   sni: string; public_key: string; short_id: string; fingerprint: string;
   path: string; host: string; mode: string; alpn: string; note: string;
   subscription_id: number | null; stale: boolean; tuning_profile_id: number | null;
+  /** Set on a per-network subscription's copy: the network that copy belongs to. */
+  network_id?: number | null;
 }
 export interface NodeIn {
   name: string; address: string; port: number; uuid: string;
@@ -42,13 +66,22 @@ export interface Subscription {
   /** What the last refresh dropped, per protocol ({ trojan: 3 }). Keys come from a fixed
    *  backend vocabulary, never straight from the feed. */
   last_skipped: SkippedEntries;
+  /** Fetch separately for each network, each with its own HWID and node list. */
+  per_network?: boolean;
+  networks?: SubNetwork[];
 }
+export interface SubNetwork {
+  network_id: number; enabled: boolean; injection: Record<string, any> | null;
+  fetch_via: "own" | "direct"; node_count: number; last_error: string;
+}
+export type SubNetworkIn = Pick<SubNetwork, "network_id" | "enabled" | "fetch_via"> & { injection?: Record<string, any> | null };
 /** Panel-supported labels plus "invalid" (unusable entry) and "other" (protocol with no name here). */
 export type SkippedEntries = Record<string, number>;
 export interface SubscriptionIn {
   name: string; url: string; interval_sec?: number; injection?: Record<string, any>;
   enabled?: boolean; default_profile_id?: number | null;
 }
+export type SubscriptionPatch = Partial<SubscriptionIn> & { per_network?: boolean; networks?: SubNetworkIn[] };
 export interface Preview { method: string; url: string; headers: Record<string, string>; query: Record<string, string>; }
 export interface PreviewNode { name: string; address: string; port: number; protocol?: string; transport: string; network: string; security: string; }
 export interface PreviewNodes { format: string; count: number; returned_count: number; truncated: boolean; nodes: PreviewNode[]; skipped: SkippedEntries; }
@@ -411,7 +444,7 @@ async function req(path: string, opts: RequestInit = {}, timeoutMs = REQUEST_TIM
   }
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, { credentials: "include", ...opts, signal: ac.signal });
+    res = await fetch(`/api${scopedPath(path)}`, { credentials: "include", ...opts, signal: ac.signal });
   } catch (e) {
     if (timedOut) throw new ApiError(0, "request timed out");
     throw new ApiError(0, "network error");
@@ -491,15 +524,16 @@ export const api = {
   addNode(n: NodeIn): Promise<Node> { return mutate("POST", "/nodes", n); },
   updateNode(id: number, patch: NodeUpdate): Promise<Node> { return mutate("PATCH", `/nodes/${id}`, patch); },
   deleteNode(id: number) { return mutate("DELETE", `/nodes/${id}`); },
-  apply(id: number) { return mutate("POST", `/nodes/${id}/apply`); },
-  disconnect(id: number) { return mutate("POST", `/nodes/${id}/disconnect`); },
+  /** `net` aims the connect at one network; omitted, the current scope. */
+  apply(id: number, net?: number) { return mutate("POST", net ? scopedPath(`/nodes/${id}/apply`, net) : `/nodes/${id}/apply`); },
+  disconnect(id: number, net?: number) { return mutate("POST", net ? scopedPath(`/nodes/${id}/disconnect`, net) : `/nodes/${id}/disconnect`); },
   rollback() { return mutate("POST", "/rollback"); },
   xrayStart() { return mutate("POST", "/xray/start"); },
   xrayStop() { return mutate("POST", "/xray/stop"); },
 
   listSubs(): Promise<Subscription[]> { return req("/subs"); },
   addSub(s: SubscriptionIn): Promise<Subscription> { return mutate("POST", "/subs", s); },
-  updateSub(id: number, patch: Partial<SubscriptionIn>): Promise<Subscription> { return mutate("PATCH", `/subs/${id}`, patch); },
+  updateSub(id: number, patch: SubscriptionPatch): Promise<Subscription> { return mutate("PATCH", `/subs/${id}`, patch); },
   deleteSub(id: number) { return mutate("DELETE", `/subs/${id}`); },
   refreshSub(id: number): Promise<any> { return mutate("POST", `/subs/${id}/refresh`); },
   refreshAllSubs(): Promise<RefreshAllResult> { return mutate("POST", "/subs/refresh-all"); },
@@ -563,6 +597,14 @@ export const api = {
   validateNode(n: NodeValidateIn): Promise<{ ok: boolean; error: string }> { return peek("/nodes/validate", n); },
 
   getNetwork(signal?: AbortSignal): Promise<Network> { return req("/network", { signal }); },
+
+  listNetworks(): Promise<ClientNetwork[]> { return req("/networks"); },
+  // Creating, re-addressing and deleting re-provision the host and re-apply every network's xray.
+  createNetwork(body: ClientNetworkIn): Promise<ClientNetwork> { return mutate("POST", "/networks", body, NETWORK_APPLY_TIMEOUT_MS); },
+  patchNetwork(id: number, patch: ClientNetworkPatch): Promise<ClientNetwork> { return mutate("PATCH", `/networks/${id}`, patch, NETWORK_APPLY_TIMEOUT_MS); },
+  deleteNetwork(id: number) { return mutate("DELETE", `/networks/${id}`, undefined, NETWORK_APPLY_TIMEOUT_MS); },
+  getAccess(): Promise<NetworkAccess> { return req("/networks/access"); },
+  putAccess(body: NetworkAccess): Promise<NetworkAccess> { return mutate("PUT", "/networks/access", body, NETWORK_APPLY_TIMEOUT_MS); },
   putNetwork(patch: NetworkPatch): Promise<Network> { return mutate("PUT", "/network", patch, NETWORK_APPLY_TIMEOUT_MS); },
 
   getRw(): Promise<Rw> { return req("/rw"); },

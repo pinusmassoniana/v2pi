@@ -35,6 +35,8 @@ const routingRoute = createRoute({ getParentRoute: () => rootRoute, path: "/tunn
 const antiDpiRoute = createRoute({ getParentRoute: () => rootRoute, path: "/tunnel/anti-dpi", component: lazyRouteComponent(tunnel, "AntiDpi") });
 const healthRoute = createRoute({ getParentRoute: () => rootRoute, path: "/tunnel/health", component: lazyRouteComponent(tunnel, "Health") });
 const failoverRoute = createRoute({ getParentRoute: () => rootRoute, path: "/tunnel/failover", component: lazyRouteComponent(tunnel, "Failover") });
+const networksRoute = createRoute({ getParentRoute: () => rootRoute, path: "/gateway/networks", component: lazyRouteComponent(gateway, "Networks") });
+const networkDetailRoute = createRoute({ getParentRoute: () => rootRoute, path: "/gateway/networks/$netId", component: lazyRouteComponent(gateway, "NetworkDetail") });
 const networkRoute = createRoute({ getParentRoute: () => rootRoute, path: "/gateway/network", component: lazyRouteComponent(gateway, "Network") });
 const remoteAccessRoute = createRoute({ getParentRoute: () => rootRoute, path: "/gateway/remote-access", component: lazyRouteComponent(gateway, "RemoteAccess") });
 const backupsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/system/backups", component: lazyRouteComponent(system, "Backups") });
@@ -53,7 +55,7 @@ const fallbackRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   homeRoute, trafficRoute, nodesRoute.addChildren([nodesIndexRoute, nodeDetailRoute]), subscriptionsRoute,
-  routingRoute, antiDpiRoute, healthRoute, failoverRoute, networkRoute, remoteAccessRoute,
+  routingRoute, antiDpiRoute, healthRoute, failoverRoute, networksRoute, networkDetailRoute, networkRoute, remoteAccessRoute,
   backupsRoute, accessRoute, logsRoute, panelRoute, fallbackRoute,
 ]);
 

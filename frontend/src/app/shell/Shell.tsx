@@ -7,6 +7,7 @@ import { BottomTabBar } from "./BottomTabBar";
 import { CommandPalette } from "./CommandPalette";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { LogoutButton } from "./LogoutButton";
+import { NetSwitcher, SCOPED_PATHS } from "./NetSwitcher";
 import { OfflineBanner, useStatusUnreachable } from "./OfflineBanner";
 import { SegmentedTabs } from "./SegmentedTabs";
 import { Sidebar } from "./Sidebar";
@@ -34,6 +35,7 @@ export function Shell() {
           {section.id === "system" ? (
             <div className="flex justify-end md:hidden"><LogoutButton /></div>
           ) : null}
+          {SCOPED_PATHS.includes(pathname) ? <NetSwitcher networks={status.data?.networks} /> : null}
           <ErrorBoundary resetKey={pathname}>
             <Outlet />
           </ErrorBoundary>

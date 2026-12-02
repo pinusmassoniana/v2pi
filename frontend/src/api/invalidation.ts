@@ -30,6 +30,8 @@ const RW = [keys.rw, keys.status, keys.network];
  * PROFILE, RW and SUBSCRIPTION_REFRESH comments above, plus putRouting/putSettings/resetSettings
  * below, which reapply unconditionally or conditionally on their own.
  */
+const CLIENT_NETWORKS = [keys.networks, keys.access, keys.status, keys.network] as const;
+
 export const INVALIDATES = {
   addNode: NODE_LIST, updateNode: NODE_LIST, deleteNode: NODE_LIST,
   importNodes: NODE_LIST, detachNodes: NODE_LIST, reorderNodes: NODE_LIST,
@@ -43,6 +45,8 @@ export const INVALIDATES = {
   putRouting: [keys.routing, keys.status, keys.network],
   // routed_nets on the remote-access read derive from the segment (routes.py _rw_default_nets).
   putNetwork: [keys.network, keys.status, keys.rw],
+  // Each re-provisions the host and re-applies every network's xray; status carries every network's brief.
+  createNetwork: CLIENT_NETWORKS, patchNetwork: CLIENT_NETWORKS, deleteNetwork: CLIENT_NETWORKS, putAccess: CLIENT_NETWORKS,
   putRw: RW, addRwClient: RW, setRwClientEnabled: RW, deleteRwClient: RW,
   putSettings: [keys.settings, keys.status, keys.network],
   putFailoverOrder: [keys.failover],

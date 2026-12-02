@@ -6,7 +6,7 @@ import type {
   Events, Reservation, Reservations, TrafficUsage,
   PresetInfo, PreviewNodes, Preview, ProfileIn, ProfilePreset, ProfileUpdate,
   RefreshAllResult, RestoreResult, Routing, RoutingIn, Rw, RwClient, RwIn, Settings, Status, Subscription, SubscriptionIn, TrafficFrame, TrafficMessage,
-  TuningProfile, UndoResult,
+  TuningProfile, UndoResult, ClientNetwork, ClientNetworkIn, ClientNetworkPatch, NetworkAccess,
 } from "../api/client";
 import { api } from "../api/client";
 import { recordServerNow } from "../api/clock";
@@ -595,6 +595,17 @@ export const UNDO_RESULT: UndoResult = {
  * methods as needed. Each call also starts the test on the gateway clock with an empty live-traffic
  * store, so a frame from one test never shows up in the next.
  */
+export function clientNetwork(over: Partial<ClientNetwork> & Pick<ClientNetwork, "id">): ClientNetwork {
+  return {
+    name: `Net ${over.id}`, accent: "g2", vlan_id: over.id === 1 ? null : over.id + 1, iface: over.id === 1 ? "eth0.2" : `eth0.${over.id + 1}`,
+    gateway_access: over.id === 1, enabled: true, segment_ip: `192.168.${over.id * 10}.1`,
+    dhcp_start: `192.168.${over.id * 10}.30`, dhcp_end: `192.168.${over.id * 10}.200`,
+    state: "connected", active_node_id: null, warning: "", ...over,
+  };
+}
+export const CLIENT_NETWORKS: ClientNetwork[] = [clientNetwork({ id: 1, name: "Home" })];
+export const ACCESS: NetworkAccess = { rows: [[1, "lan"]], gateway: { "1": true } };
+
 export function mockApi() {
   trafficStore.reset();
   recordServerNow(STATUS.server_now);
@@ -603,6 +614,17 @@ export function mockApi() {
     getStatus: vi.spyOn(api, "getStatus").mockResolvedValue(STATUS),
     listNodes: vi.spyOn(api, "listNodes").mockResolvedValue(NODES),
     getNetwork: vi.spyOn(api, "getNetwork").mockResolvedValue(NETWORK),
+    listNetworks: vi.spyOn(api, "listNetworks").mockResolvedValue(CLIENT_NETWORKS),
+    getAccess: vi.spyOn(api, "getAccess").mockResolvedValue(ACCESS),
+    createNetwork: vi.spyOn(api, "createNetwork").mockImplementation(async (body: ClientNetworkIn) => clientNetwork({
+      id: 2, name: body.name, accent: body.accent ?? "g2", vlan_id: body.vlan_id, iface: `eth0.${body.vlan_id}`,
+      segment_ip: body.segment_ip, gateway_access: body.gateway_access ?? false,
+    })),
+    patchNetwork: vi.spyOn(api, "patchNetwork").mockImplementation(async (id: number, patch: ClientNetworkPatch) => ({
+      ...(CLIENT_NETWORKS.find((n) => n.id === id) ?? clientNetwork({ id })), ...patch,
+    })),
+    deleteNetwork: vi.spyOn(api, "deleteNetwork").mockResolvedValue(undefined),
+    putAccess: vi.spyOn(api, "putAccess").mockImplementation(async (body: NetworkAccess) => body),
     listNodeHealth: vi.spyOn(api, "listNodeHealth").mockResolvedValue(NODE_HEALTH),
     listSubs: vi.spyOn(api, "listSubs").mockResolvedValue(SUBS),
     getRouting: vi.spyOn(api, "getRouting").mockResolvedValue(ROUTING),

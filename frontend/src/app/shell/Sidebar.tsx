@@ -1,12 +1,17 @@
 import { Link } from "@tanstack/react-router";
 import type { Status } from "../../api/client";
 import { BRAND } from "../../lib/brand";
+import { useNetworkScope } from "../../api/scope";
+import { NetDot } from "../../components/data/NetDot";
 import { cn } from "../../lib/cn";
 import { SECTIONS, isTabActive } from "../nav";
 import { XrayCard } from "./XrayCard";
 
 /** Desktop navigation: every section with every tab visible, so any screen is one click away. */
 export function Sidebar({ pathname, status, className }: { pathname: string; status?: Status; className?: string }) {
+  const [scope] = useNetworkScope();
+  const nets = status?.networks ?? [];
+  const current = nets.length > 1 ? nets.find((n) => n.id === scope) : undefined;
   return (
     <aside className={cn("sticky top-0 h-dvh flex-col gap-2 border-r border-line bg-glass p-3", className)}>
       <div className="flex items-center gap-2 px-2 pb-2 pt-1">
@@ -16,7 +21,12 @@ export function Sidebar({ pathname, status, className }: { pathname: string; sta
       <nav aria-label="Primary" className="flex flex-1 flex-col gap-3 overflow-y-auto">
         {SECTIONS.map((section) => (
           <div key={section.id}>
-            <p data-nav-group className="px-2 pb-1 text-2xs font-semibold uppercase tracking-[.1em] text-t3">{section.label}</p>
+            <p data-nav-group className="flex items-center gap-1.5 px-2 pb-1 text-2xs font-semibold uppercase tracking-[.1em] text-t3">
+              {section.label}
+              {section.id === "tunnel" && current ? (
+                <span className="ml-auto inline-flex items-center gap-1 normal-case tracking-normal text-t2"><NetDot accent={current.accent} className="size-2" />{current.name}</span>
+              ) : null}
+            </p>
             <ul className="flex flex-col gap-0.5">
               {section.tabs.map((tab) => {
                 const active = isTabActive(tab.to, pathname);
