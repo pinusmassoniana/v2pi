@@ -140,6 +140,22 @@ def _traffic_frame(state) -> dict:
     return frame
 
 
+def _ws_frame(state) -> dict:
+    """Network 1's frame (top level, as before) plus every network's under `networks` and their
+    sum as `gateway_totals`. BLOCKING, like `_traffic_frame`."""
+    frame = _traffic_frame(state)
+    networks = {"1": dict(frame)}
+    for net_id in getattr(state, "network_ids", lambda: [1])()[1:]:
+        try:
+            networks[str(net_id)] = _traffic_frame(state.network(net_id))
+        except Exception:
+            logging.getLogger("pi_gw_panel").debug("network %s frame failed", net_id, exc_info=True)
+    frame["networks"] = networks
+    frame["gateway_totals"] = {k: sum(f["totals"].get(k, 0) for f in networks.values())
+                               for k in ("up", "down")}
+    return frame
+
+
 def create_app(settings: Settings, state: AppState | None = None) -> FastAPI:
     if not settings.loopback_bind and not settings.tls_enabled:
         raise ValueError("non-loopback management bind requires TLS certificate and key")
@@ -410,7 +426,7 @@ def create_app(settings: Settings, state: AppState | None = None) -> FastAPI:
                     continue
                 disabled_sent = False
                 # Blocking store reads (durable totals + active health) — off the loop.
-                frame = await anyio.to_thread.run_sync(_traffic_frame, state)
+                frame = await anyio.to_thread.run_sync(_ws_frame, state)
                 await websocket.send_json(frame)
                 await asyncio.sleep(interval)
         except (WebSocketDisconnect, RuntimeError):

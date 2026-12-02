@@ -25,7 +25,7 @@ from pi_gw_panel.api.schemas import (
     GeoOut, GeoFileOut, GeoUpdateIn, GeoUpdateOut,
     ReservationIn, ReservationPatch, ReservationOut, ReservationsOut,
     RouteTestIn, RouteTestOut, DiagnoseOut, EventsOut, IncidentOut, TrafficUsageOut, TrafficDayOut,
-    NetworkOut, NetworkIn, NetworkSegmentOut, NetworkStatusOut, RouterRecOut,
+    NetworkBriefOut, NetworkOut, NetworkIn, NetworkSegmentOut, NetworkStatusOut, RouterRecOut,
     ConnEventOut, TrafficHistoryOut,
     TokenCreateIn, TokenOut, TokenCreatedOut, AuditEntryOut, BackupFileOut,
     RwOut, RwIn, RwClientIn, RwClientPatch, RwClientOut, RwLinkOut, RwConfigOut, RwShortIdOut,
@@ -545,7 +545,27 @@ def status(request: Request, _: None = Depends(require_auth)) -> StatusOut:
                      eligible_standby_count=health["eligible_standby_count"],
                      health_enabled=health_enabled,
                      failover_enabled=failover_enabled,
-                     failovers_24h=failovers_24h)
+                     failovers_24h=failovers_24h,
+                     networks=_network_briefs(state))
+
+
+def _network_briefs(state) -> list[NetworkBriefOut]:
+    root = root_of(state)
+    out = []
+    for row in root.store.list_networks():
+        view = root.network(row["id"])
+        store = view.store
+        active, since = store.get_setting("active_node_id"), store.get_setting("active_since")
+        running = bool(view.supervisor.status().get("running"))
+        out.append(NetworkBriefOut(
+            id=row["id"], name=row["name"], accent=row["accent"], vlan_id=row["vlan_id"],
+            state="connected" if running and active else "disconnected",
+            active_node_id=int(active) if active else None,
+            active_since=int(since) if since else None,
+            failover_enabled=(store.get_setting("failover_enabled")
+                              or SETTINGS_DEFAULTS["failover_enabled"]) == "1",
+            xray_running=running))
+    return out
 
 
 @router.get("/events", response_model=EventsOut)

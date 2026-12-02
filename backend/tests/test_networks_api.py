@@ -79,3 +79,25 @@ def test_stats_port_change_reapplies_every_running_network(api, monkeypatch):
                         lambda st: seen.append(st.store.net_id))
     assert c.put("/api/settings", json={"stats_api_port": 20000}, headers=h).status_code == 200
     assert sorted(seen) == [1, 2]
+
+
+def test_status_lists_networks(api):
+    c, _, state = api
+    state.network(2).store.set_setting("active_node_id", "7")
+    nets = c.get("/api/status").json()["networks"]
+    assert [n["id"] for n in nets] == [1, 2]
+    two = nets[1]
+    assert (two["name"], two["vlan_id"], two["active_node_id"]) == ("B", 3, 7)
+    assert two["xray_running"] is False and two["state"] == "disconnected"
+    assert set(two) >= {"accent", "active_since", "failover_enabled"}
+    assert c.get("/api/status?network=2").json()["networks"] == nets   # always the gateway's
+
+
+def test_ws_frame_has_every_network(api):
+    from pi_gw_panel.app import _ws_frame
+    _, _, state = api
+    frame = _ws_frame(state)
+    assert set(frame["networks"]) == {"1", "2"}
+    assert frame["networks"]["1"]["totals"] == frame["totals"]       # network 1 mirrored on top
+    assert frame["gateway_totals"] == {
+        k: sum(f["totals"][k] for f in frame["networks"].values()) for k in ("up", "down")}

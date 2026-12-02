@@ -186,6 +186,18 @@ class NodeOut(BaseModel):
     tuning_profile_id: int | None = None
 
 
+class NetworkBriefOut(BaseModel):
+    id: int
+    name: str
+    accent: str
+    vlan_id: int | None
+    state: str              # connected | disconnected
+    active_node_id: int | None
+    active_since: int | None
+    failover_enabled: bool
+    xray_running: bool
+
+
 class StatusOut(BaseModel):
     running: bool
     pid: int | None
@@ -212,6 +224,7 @@ class StatusOut(BaseModel):
     eligible_standby_count: int
     health_enabled: bool
     failover_enabled: bool
+    networks: list[NetworkBriefOut] = []   # every client network, whichever one this is about
     failovers_24h: int | None      # null: the count itself failed (logged) — never a made-up 0
 
 

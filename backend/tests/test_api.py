@@ -32,7 +32,8 @@ def test_status_and_nodes(settings, stub_xray):
     # status before any node
     st = c.get("/api/status").json()
     assert st["server_now"] > 0   # D4: Pi wall-clock for client clock-skew correction (varies)
-    assert {k: v for k, v in st.items() if k != "server_now"} == {
+    assert [n["id"] for n in st["networks"]] == [1]
+    assert {k: v for k, v in st.items() if k not in ("server_now", "networks")} == {
         "running": False, "pid": None, "active_node_id": None,
         "xray_state": "stopped", "active_since": None, "last_failover_at": None,
         "prev_active_node_id": None, "rollback_available": False,
