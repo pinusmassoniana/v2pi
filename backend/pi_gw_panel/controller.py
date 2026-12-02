@@ -8,7 +8,7 @@ from pi_gw_panel.xray_config.builder import build_config
 from pi_gw_panel.xray_config.tuning import resolve_profile
 from pi_gw_panel.xray_config.validate import ConfigManager
 from pi_gw_panel.xray_supervisor.supervisor import XraySupervisor
-from pi_gw_panel.net_control.plan import NetPlan, NetResult, peer_plans
+from pi_gw_panel.net_control.plan import NetPlan, NetResult, net24, peer_plans
 
 # Serializes everything that mutates the live xray + net state (config write, supervisor
 # reload, tproxy apply/teardown). Re-entrant so a route that already holds it can call
@@ -278,6 +278,7 @@ def apply_net(settings: Settings, net, store=None) -> NetResult:
     """
     if settings.net_id != 1:
         return _sync_gateway(settings, net, store)
+    _note_net1_tunnel(net, True)
     if store is None:
         plan = NetPlan.from_settings(settings)
     else:
@@ -289,23 +290,39 @@ def apply_net(settings: Settings, net, store=None) -> NetResult:
 
 
 def _has_peers(settings: Settings, store) -> bool:
-    if not hasattr(store, "network_ids"):
+    """Raises when the other networks cannot be read: a caller that took that for "none" would
+    tear their rules down with network 1's, so callers fail instead."""
+    if store is None or not hasattr(store, "network_ids"):
         return False
-    try:
-        return bool(peer_plans(settings, store))
-    except Exception:
-        logger.warning("could not read the other client networks", exc_info=True)
-        return False
+    return bool(peer_plans(settings, store))
+
+
+def _needs_guard(settings: Settings, store) -> bool:
+    """Disconnected network 1 gets the guard, not a teardown, with the kill-switch on — or with
+    other networks on the gateway, whose rules a teardown would delete too."""
+    return _kill_switch_on(store) or _has_peers(settings, store)
 
 
 def _sync_gateway(settings: Settings, net, store) -> NetResult:
     """A change in network 2..16 re-renders the ONE gateway ruleset, which is network 1's plan
-    carrying every network as a peer. Network 1's mode comes from its intent (an active node
-    means its tunnel is up), the same reading the peers get."""
+    carrying every network as a peer. Network 1 keeps the mode its own last apply or stop chose
+    (that one knew whether its xray runs: POST /xray/stop keeps the active node); before any,
+    its intent decides (an active node means its tunnel is up), the reading the peers get."""
     root, root_store = settings.base or settings, store.scoped(1)
-    if root_store.get_setting("active_node_id"):
+    up = getattr(net, "net1_tunnel_up", None)
+    if up is None:
+        up = bool(root_store.get_setting("active_node_id"))
+    if up:
         return apply_net(root, net, root_store)
     return stop_net(root, net, root_store)
+
+
+def _note_net1_tunnel(net, up: bool) -> None:
+    """Network 1's last own enforcement decision, kept on the shared backend for `_sync_gateway`."""
+    try:
+        net.net1_tunnel_up = up
+    except AttributeError:      # a backend that takes no attributes: fall back to intent
+        pass
 
 
 def _kill_switch_on(store) -> bool:
@@ -338,9 +355,14 @@ def stop_net(settings: Settings, net, store=None) -> NetResult:
     """
     if settings.net_id != 1:
         return _sync_gateway(settings, net, store)
-    # With other networks on the gateway a teardown would delete their rules too, so network 1's
-    # stop renders the guard (network 1 without tproxy, the peers as they are) instead.
-    if _kill_switch_on(store) or (store is not None and _has_peers(settings, store)):
+    _note_net1_tunnel(net, False)
+    try:
+        guard = _needs_guard(settings, store)
+    except Exception as exc:
+        return _record_enforcement(
+            net, NetResult(ok=False, error=f"could not read the other client networks: {exc}"),
+            wan_blocked=None, store=store)
+    if guard:
         if not hasattr(net, "apply_guard"):
             return _record_enforcement(
                 net, NetResult(ok=False, error="network backend cannot install fail-closed guard"),
@@ -381,7 +403,7 @@ def _enforcement_mode(state) -> str:
     running = state.supervisor.status().get("running")
     if running and state.store.get_setting("active_node_id"):
         return "tproxy"
-    return "guard" if _kill_switch_on(state.store) else "teardown"
+    return "guard" if _needs_guard(state.settings, state.store) else "teardown"
 
 
 def sync_net(state) -> NetResult:
@@ -397,7 +419,11 @@ def sync_net(state) -> NetResult:
     Both branches now refuse instead (see `EnforcementCoverUnknown`), so a sync that cannot see the
     whole picture changes nothing and reports — the caller answers 502 and the live ruleset, which
     was rendered when the picture WAS complete, keeps standing."""
-    if _enforcement_mode(state) == "tproxy":
+    try:
+        tproxy = _enforcement_mode(state) == "tproxy"
+    except Exception:
+        tproxy = False      # stop_net asks the same question and reports the failure
+    if tproxy:
         return apply_net(state.settings, state.net, state.store)
     return stop_net(state.settings, state.net, state.store)
 
@@ -420,7 +446,14 @@ def sync_net_plan(state, plan: NetPlan) -> NetResult:
     and picked up by `_enforcement_plan` on every store-derived render. The plan handed in here has
     already been scoped by its caller and is applied exactly as given.
     """
-    mode = _enforcement_mode(state)
+    try:
+        mode = _enforcement_mode(state)
+    except Exception as exc:
+        return _record_enforcement(
+            state.net, NetResult(ok=False, error=f"could not read the other client networks: {exc}"),
+            wan_blocked=None, store=state.store)
+    if getattr(state.settings, "net_id", 1) == 1:
+        _note_net1_tunnel(state.net, mode == "tproxy")
     if mode == "tproxy":
         return _call_net(state.net, "apply_tproxy", plan, wan_blocked=False, store=state.store)
     if mode == "guard":
@@ -450,7 +483,7 @@ def _disconnected_guard_plan(state) -> NetPlan | None:
     Re-deriving the plan at the install point would put a second copy of that failure back at exactly
     the point this moves it away from, so callers apply the retained plan and do not render again.
     """
-    if not _kill_switch_on(state.store):
+    if not _needs_guard(state.settings, state.store):
         return None
     return _enforcement_plan(state.settings, state.store)
 
@@ -488,7 +521,9 @@ def build_node_config(node: Node, settings: Settings, store=None) -> dict:
         ipv6 = _ipv6_enabled(store)
         rw = _rw_inbound(store)
         domain_strategy = store.get_setting("routing_domain_strategy") or "IPIfNonMatch"
+        deny = _deny_nets(store, settings)
     else:
+        deny = []
         profile, routing, tunneled, stats, dns_intercept, ipv6 = None, None, False, None, False, False
         cf_keep = True
         tailnet = False
@@ -499,7 +534,35 @@ def build_node_config(node: Node, settings: Settings, store=None) -> dict:
                         tunneled_fetch=tunneled, stats=stats, dns_intercept=dns_intercept,
                         domain_strategy=domain_strategy, ipv6_tproxy=ipv6, profile_explicit=explicit,
                         rw_inbound=rw, cf_tunnel_keep_ip=cf_keep,
-                        tailnet_failopen=tailnet)
+                        tailnet_failopen=tailnet, deny_nets=deny)
+
+
+def _deny_nets(store, settings: Settings) -> list[str]:
+    """What this network's clients may not reach, for xray's routing. The nft forward rules don't
+    see these flows: xray sniffs a name and dials it from the Pi itself, so a name resolving to a
+    denied network, the home LAN or the Pi would otherwise leave through `geoip:private → direct`.
+    Denied networks' segments, the LAN unless allowed, the Pi's own addresses unless the network
+    may reach the gateway."""
+    if not hasattr(store, "get_access"):       # a test double: one network, nothing to deny
+        return []
+    from pi_gw_panel.net_control.render import _seg_prefix6
+    root, root_store = settings.base or settings, store.scoped(1)
+    plans = [NetPlan.from_store(root_store, root), *peer_plans(root, root_store)]
+    own = next((p for p in plans if p.net_id == store.net_id), None)
+    if own is None:                            # this network has no segment yet
+        return []
+    deny: list[str] = []
+    for other in plans:
+        if other is own or str(other.net_id) in own.access:
+            continue
+        deny += [n for n in (net24(other.segment_ip), _seg_prefix6(other)) if n]
+    lan = net24(own.mgmt_ip)
+    if "lan" not in own.access and lan:
+        deny.append(lan)
+    if not own.gateway_access:
+        deny += [f"{ip}/32" for ip in dict.fromkeys(
+            [own.mgmt_ip, *(p.segment_ip for p in plans)]) if ip]
+    return deny
 
 
 # The durable record that a committed narrowing of remote access has not yet reached the running

@@ -415,3 +415,13 @@ def test_teardown_clears_every_network_mark():
     dels = [c for c in fake.cmds() if c[:3] == ["ip", "rule", "del"]]
     assert ["ip", "rule", "del", "fwmark", "0x41", "lookup", "101"] in dels
     assert ["ip", "rule", "del", "fwmark", "0x4f", "lookup", "115"] in dels
+
+
+def test_peer_routing_failure_warns_without_failing_network_1():
+    fake = FakeRun(fail="101")              # only the peer's table commands fail
+    res = _backend(fake).apply_tproxy(_gateway_plan())
+    assert res.ok and "network 2" in res.warning
+    nft_loads = [i for c, i in fake.calls if c[:2] == ["nft", "-f"]]
+    assert len(nft_loads) == 1              # no fail-closed fallback over network 1's tunnel
+    res = _backend(FakeRun(fail="101")).apply_guard(_gateway_plan())
+    assert res.ok and "network 2" in res.warning

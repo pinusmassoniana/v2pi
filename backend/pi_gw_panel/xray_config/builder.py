@@ -207,7 +207,7 @@ def build_config(node: Node, settings: Settings, profile: TuningProfile | None =
                  dns_intercept: bool = False, domain_strategy: str = "IPIfNonMatch",
                  ipv6_tproxy: bool = False, profile_explicit: bool = False,
                  rw_inbound: dict | None = None, cf_tunnel_keep_ip: bool = True,
-                 tailnet_failopen: bool = False) -> dict:
+                 tailnet_failopen: bool = False, deny_nets: list[str] | None = None) -> dict:
     """Build xray config.json.
 
     With ``profile=None, routing=None, tunneled_fetch=False, stats=None`` this is
@@ -497,5 +497,15 @@ def build_config(node: Node, settings: Settings, profile: TuningProfile | None =
         "ip": list(LOOPBACK_NETS),
         "outboundTag": "block",
     })
+    # Right behind it, for the segment clients only: what this network's access matrix denies
+    # (other networks, the home LAN, the Pi). Same reason — a sniffed name resolving there would
+    # otherwise be dialed by xray from the Pi, past the forward rules that deny it.
+    if deny_nets:
+        cfg["routing"]["rules"].insert(1, {
+            "type": "field",
+            "inboundTag": [t for t in client_facing if t != RW_TAG],
+            "ip": list(deny_nets),
+            "outboundTag": "block",
+        })
 
     return cfg

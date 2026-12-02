@@ -43,15 +43,18 @@ def test_peer_tunnel_down_has_no_tproxy():
 
 def test_access_pairs_render_drops_only_for_denied_directions():
     text = render_nft(_two({"access": frozenset()}, access=frozenset({"2"})))
-    assert 'iifname "eth0.3" oifname "eth0.2" drop' in text
-    assert 'iifname "eth0.2" oifname "eth0.3" drop' not in text
-    assert text.index("ct state established,related accept") < text.index('oifname "eth0.2" drop')
+    assert 'iifname "eth0.3" oifname "eth0.2" ct direction original drop' in text
+    assert 'oifname "eth0.3" ct direction original drop' not in text
+    # no established-accept ahead of the drops: a flow opened before the policy changed (ESP,
+    # GRE, ICMP — anything conntrack keeps) must not outlive it; replies pass by direction
+    fwd = text[text.index("chain forward"):]
+    assert "established" not in fwd[:fwd.index("}")]
 
 
 def test_lan_denied_peer_gets_lan_drop_and_no_masquerade():
     text = render_nft(_two({"access": frozenset()}, access=frozenset({"lan"}), lan_access=True))
-    assert 'iifname "eth0.3" ip daddr 192.168.1.0/24 drop' in text
-    assert 'iifname "eth0.2" ip daddr 192.168.1.0/24 drop' not in text
+    assert 'iifname "eth0.3" ip daddr 192.168.1.0/24 ct direction original drop' in text
+    assert 'iifname "eth0.2" ip daddr 192.168.1.0/24' not in text
     assert "ip saddr 192.168.10.0/24 ip daddr 192.168.1.0/24" in text
     assert "ip saddr 192.168.20.0/24" not in text
 
@@ -139,3 +142,91 @@ def test_net2_apply_installs_the_gateway_ruleset(gw):
     assert res.ok, res.error
     assert "tproxy ip to :52355" in gw.net.applied[-1]
     assert 'iifname "eth0.3" drop' in gw.net.applied[-1]       # off the gateway by default
+
+
+def test_sync_net_plan_keeps_peers_when_net1_is_down(gw):
+    """Kill-switch off and network 1 disconnected is a teardown — but a teardown would wipe the
+    other networks' rules too, so the gateway gets the guard (peers as they are) instead."""
+    from pi_gw_panel.controller import sync_net_plan
+    from pi_gw_panel.net_control.plan import NetPlan
+    gw.store.set_setting("kill_switch_enabled", "0")
+    gw.network(2).store.set_setting("active_node_id", "5")
+    res = sync_net_plan(gw, NetPlan.from_store(gw.store, gw.settings))
+    assert res.ok, res.error
+    assert gw.net.applied and "tproxy ip to :52355" in gw.net.applied[-1]
+
+
+def test_unreadable_peers_fail_the_stop_instead_of_tearing_down(gw, monkeypatch):
+    from pi_gw_panel import controller
+    gw.store.set_setting("kill_switch_enabled", "0")
+    gw.net.applied.append("previous ruleset")
+
+    def boom(*a, **k):
+        raise RuntimeError("db locked")
+    monkeypatch.setattr(controller, "peer_plans", boom)
+    res = controller.stop_net(gw.settings, gw.net, gw.store)
+    assert not res.ok and "db locked" in res.error
+    assert gw.net.applied == ["previous ruleset"]
+
+
+def test_net2_change_keeps_net1_down_after_xray_stop(gw):
+    """Network 1 was stopped with its active node kept (POST /xray/stop): a network 2 apply
+    must not put network 1's tproxy back on the host pointing at an xray that isn't there."""
+    from pi_gw_panel.controller import apply_net, stop_net
+    gw.store.set_setting("active_node_id", "5")
+    assert stop_net(gw.settings, gw.net, gw.store).ok
+    v2 = gw.network(2)
+    v2.store.set_setting("active_node_id", "5")
+    assert apply_net(v2.settings, v2.net, v2.store).ok
+    assert ":52355" in gw.net.applied[-1] and ":52345" not in gw.net.applied[-1]
+
+
+def test_gateway_access_off_drops_dnat_forwards():
+    """Docker-published ports are DNAT'd on the Pi and FORWARDed, never seen by the input hook."""
+    for text in (render_nft(_two({"gateway_access": False})),
+                 render_nft6(_two({"gateway_access": False}))):
+        fwd = text[text.index("chain forward"):]
+        assert 'iifname "eth0.3" ct status dnat drop' in fwd
+        assert 'iifname "eth0.2" ct status dnat drop' not in fwd
+
+
+def test_v6_has_matrix_and_lan_drops():
+    text = render_nft6(_two({"access": frozenset(), "ipv6_enabled": True},
+                            access=frozenset({"lan", "2"}), ipv6_enabled=True))
+    assert 'iifname "eth0.3" oifname "eth0.2" ct direction original drop' in text
+    assert 'oifname "eth0.3" ct direction original drop' not in text
+    assert 'iifname "eth0.3" oifname "eth0" ip6 daddr fc00::/7 ct direction original drop' in text
+    assert 'iifname "eth0.3" oifname "eth0.2" ip6' not in text   # an allowed peer's ULA stays reachable
+    assert 'iifname "eth0.2" ip6 daddr fc00::/7' not in text
+    fwd = text[text.index("chain forward"):]
+    assert "established" not in fwd[:fwd.index("}")]
+
+
+def _client_block(cfg):
+    """The block rule for the tproxy inbounds' private destinations, and its position."""
+    rules = cfg["routing"]["rules"]
+    private = next(i for i, r in enumerate(rules) if r.get("ip") == ["geoip:private"])
+    hits = [(i, r) for i, r in enumerate(rules) if r.get("outboundTag") == "block"
+            and "tproxy-in" in r.get("inboundTag", ()) and "127.0.0.0/8" not in r.get("ip", ())]
+    return hits, private
+
+
+def test_xray_blocks_what_the_matrix_denies(gw):
+    """xray sniffs names and dials them itself, so a name resolving to a denied network, the LAN
+    or the Pi leaves from the Pi — past every forward rule. The config must block it too."""
+    from pi_gw_panel.controller import build_node_config
+    from pi_gw_panel.models import Node
+    node = Node(id=1, name="n", address="1.2.3.4", port=443, uuid="u")
+    v2 = gw.network(2)
+    seg1 = gw.settings.segment_ip.rsplit(".", 1)[0] + ".0/24"
+    hits, private = _client_block(build_node_config(node, v2.settings, v2.store))
+    assert len(hits) == 1 and hits[0][0] < private
+    ips = hits[0][1]["ip"]
+    assert seg1 in ips and "192.168.1.0/24" in ips                  # network 1 and the LAN
+    assert "192.168.1.120/32" in ips and "192.168.20.2/32" in ips   # the Pi itself
+    assert "192.168.20.0/24" not in ips                             # its own segment
+    # network 1: LAN and gateway allowed, network 2 denied by default
+    hits, _ = _client_block(build_node_config(node, gw.settings, gw.store))
+    assert hits[0][1]["ip"] == ["192.168.20.0/24"]
+    gw.store.transaction().execute("INSERT INTO network_access(src, dst) VALUES(1, '2')")
+    assert _client_block(build_node_config(node, gw.settings, gw.store))[0] == []

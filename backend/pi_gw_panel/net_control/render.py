@@ -127,6 +127,15 @@ def _segments(plan: NetPlan, tunnel_up: bool) -> list[tuple[NetPlan, bool]]:
     return [(plan, tunnel_up), *((peer, peer.tunnel_up) for peer in plan.peers)]
 
 
+def _matrix_drops(seg: NetPlan, segs: list[tuple[NetPlan, bool]]) -> list[str]:
+    """Drops for the directions `seg` may not open. Only the ORIGINAL direction: replies to a
+    flow the other side was allowed to open still pass, and no established-accept sits ahead of
+    these, so a flow opened before the matrix changed does not outlive the change."""
+    iif = _iif(seg)
+    return [f'        {iif} oifname "{other.segment_iface}" ct direction original drop\n'
+            for other, _ in segs if other is not seg and str(other.net_id) not in seg.access]
+
+
 def _render_nft_gateway(plan: NetPlan, tunnel_up: bool) -> str:
     """The one v4 table for several client networks: per-network tproxy, kill-switch and access
     matrix (directional; replies always pass), LAN masquerade, and an input chain for networks
@@ -147,16 +156,15 @@ def _render_nft_gateway(plan: NetPlan, tunnel_up: bool) -> str:
                        f"tproxy ip to :{seg.tproxy_port} accept\n")
         if seg.kill_switch:
             fwd.append(f"        {iif} ip daddr != {private} drop\n")
-        for other, _ in segs:
-            if other is not seg and str(other.net_id) not in seg.access:
-                fwd.append(f'        {iif} oifname "{other.segment_iface}" drop\n')
+        fwd += _matrix_drops(seg, segs)
         if "lan" in seg.access:
             if seg_net and lan:
                 post.append(f'        ip saddr {seg_net} ip daddr {lan} oifname "{plan.mgmt_iface}" '
                             f"masquerade\n")
         elif lan:
-            fwd.append(f"        {iif} ip daddr {lan} drop\n")
+            fwd.append(f"        {iif} ip daddr {lan} ct direction original drop\n")
         if not seg.gateway_access:
+            fwd.append(f"        {iif} ct status dnat drop\n")
             inp += [f"        {iif} meta mark 0x{seg.fwmark:x} accept\n",
                     f"        {iif} udp dport {{ 53, 67 }} accept\n",
                     f"        {iif} tcp dport 53 accept\n",
@@ -170,7 +178,7 @@ def _render_nft_gateway(plan: NetPlan, tunnel_up: bool) -> str:
     if fwd:
         out.append("    chain forward {\n"
                    "        type filter hook forward priority filter; policy accept;\n"
-                   "        ct state established,related accept\n" + "".join(fwd) + "    }\n")
+                   + "".join(fwd) + "    }\n")
     if post:
         out.append("    chain postrouting {\n"
                    "        type nat hook postrouting priority srcnat; policy accept;\n"
@@ -305,16 +313,22 @@ def _render_nft6_gateway(plan: NetPlan, tunnel_up: bool) -> str:
     """`render_nft6` for several networks: each segment gets exactly the single-network v6
     treatment for its own mode, plus the input lock-out for networks off the gateway."""
     pre, fwd, inp = [], [], []
-    for seg, up in _segments(plan, tunnel_up):
+    segs = _segments(plan, tunnel_up)
+    for seg, up in segs:
         local6, iif = _local6(seg), _iif(seg)
         if seg.ipv6_enabled and up:
             pre.append(f"        {iif} ip6 daddr {local6} return\n"
                        f"        {iif} udp dport {{ 546, 547 }} return\n"
                        f"        {iif} meta l4proto {{ tcp, udp }} meta mark set 0x{seg.fwmark:x} "
                        f"tproxy ip6 to :{seg.tproxy_port6} accept\n")
+        fwd += _matrix_drops(seg, segs)
+        if "lan" not in seg.access:     # the home LAN's v6 we can name is its ULA
+            fwd.append(f'        {iif} oifname "{plan.mgmt_iface}" ip6 daddr fc00::/7 '
+                       f"ct direction original drop\n")
         if seg.kill_switch or up:
             fwd.append(f"        {iif} ip6 daddr != {local6} drop\n")
         if not seg.gateway_access:
+            fwd.append(f"        {iif} ct status dnat drop\n")
             inp.append(f"        {iif} meta mark 0x{seg.fwmark:x} accept\n"
                        f"        {iif} meta l4proto ipv6-icmp accept\n"
                        f"        {iif} udp dport 547 accept\n"
@@ -329,7 +343,7 @@ def _render_nft6_gateway(plan: NetPlan, tunnel_up: bool) -> str:
     if fwd:
         out.append("    chain forward {\n"
                    "        type filter hook forward priority filter; policy accept;\n"
-                   "        ct state established,related accept\n" + "".join(fwd) + "    }\n")
+                   + "".join(fwd) + "    }\n")
     if inp:
         out.append("    chain input {\n"
                    "        type filter hook input priority filter; policy accept;\n"

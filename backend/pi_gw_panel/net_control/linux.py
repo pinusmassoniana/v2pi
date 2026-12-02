@@ -185,42 +185,47 @@ class LinuxBackend:
                 failures = self._remove_v6_policy_routing(plan.fwmark, plan.table)
                 if failures:
                     raise RuntimeError("; ".join(failures))
-            failures = self._sync_peer_routing(plan)
-            if failures:
-                raise RuntimeError("; ".join(failures))
+            peer_warning = self._sync_peer_routing(plan)
             forwarding_error = self._ensure_forward(
                 ipv6=plan.ipv6_enabled or any(p.ipv6_enabled for p in plan.peers))
             if forwarding_error:
                 raise RuntimeError(forwarding_error)
             lan_warning = self._apply_lan_access(plan)
             self._verify_tproxy(plan)
-            return NetResult(ok=True, rendered=nft_text, warning=lan_warning)
+            return NetResult(ok=True, rendered=nft_text,
+                             warning=_join(peer_warning, lan_warning))
         except (subprocess.CalledProcessError, OSError) as exc:
             return self._failed_apply(
                 plan, nft_text, (getattr(exc, "stderr", None) or str(exc)).strip())
         except RuntimeError as exc:
             return self._failed_apply(plan, nft_text, str(exc))
 
-    def _sync_peer_routing(self, plan: NetPlan) -> list[str]:
+    def _sync_peer_routing(self, plan: NetPlan) -> str:
         """Each other network's policy routing follows its own tunnel: its mark → its table → lo
-        while it is up, removed while it is down. Returns what could not be removed."""
+        while it is up, removed while it is down. A peer's failure is a warning: it breaks that
+        network only, so it must not fail (and fall network 1 back to the guard) the apply."""
         failures: list[str] = []
         for peer in plan.peers:
-            fw, tbl = f"0x{peer.fwmark:x}", str(peer.table)
-            if not peer.tunnel_up:
-                failures += self._remove_policy_routing(peer.fwmark, peer.table)
-                continue
-            self._delete_policy_rules(["ip"], fw, tbl)
-            self._run(["ip", "rule", "add", "fwmark", fw, "lookup", tbl])
-            self._run(["ip", "route", "replace", "local", "default", "dev", "lo", "table", tbl])
-            if peer.ipv6_enabled:
-                self._delete_policy_rules(["ip", "-6"], fw, tbl)
-                self._run(["ip", "-6", "rule", "add", "fwmark", fw, "lookup", tbl])
-                self._run(["ip", "-6", "route", "replace", "local", "default", "dev", "lo",
-                           "table", tbl])
-            else:
-                failures += self._remove_v6_policy_routing(peer.fwmark, peer.table)
-        return failures
+            try:
+                failures += [f"network {peer.net_id}: {f}" for f in self._peer_routing(peer)]
+            except (subprocess.CalledProcessError, OSError) as exc:
+                err = (getattr(exc, "stderr", None) or str(exc)).strip()
+                failures.append(f"network {peer.net_id}: {err}")
+        return "; ".join(failures)
+
+    def _peer_routing(self, peer: NetPlan) -> list[str]:
+        fw, tbl = f"0x{peer.fwmark:x}", str(peer.table)
+        if not peer.tunnel_up:
+            return self._remove_policy_routing(peer.fwmark, peer.table)
+        self._delete_policy_rules(["ip"], fw, tbl)
+        self._run(["ip", "rule", "add", "fwmark", fw, "lookup", tbl])
+        self._run(["ip", "route", "replace", "local", "default", "dev", "lo", "table", tbl])
+        if not peer.ipv6_enabled:
+            return self._remove_v6_policy_routing(peer.fwmark, peer.table)
+        self._delete_policy_rules(["ip", "-6"], fw, tbl)
+        self._run(["ip", "-6", "rule", "add", "fwmark", fw, "lookup", tbl])
+        self._run(["ip", "-6", "route", "replace", "local", "default", "dev", "lo", "table", tbl])
+        return []
 
     def _failed_apply(self, plan: NetPlan, nft_text: str, error: str) -> NetResult:
         """Roll a half-applied tproxy back to the fail-closed guard before reporting failure.
@@ -245,7 +250,7 @@ class LinuxBackend:
         try:
             self._run(["nft", "-f", "-"], input=nft_text)
             failures = self._remove_policy_routing(plan.fwmark, plan.table)
-            failures += self._sync_peer_routing(plan)
+            peer_warning = self._sync_peer_routing(plan)
             if failures:
                 raise RuntimeError("; ".join(failures))
             # LAN access is independent of tunnel state; it is also secondary, so a failure to
@@ -254,7 +259,8 @@ class LinuxBackend:
             self._verify_table("ip")
             if plan.kill_switch:
                 self._verify_table("ip6")
-            return NetResult(ok=True, rendered=nft_text, warning=lan_warning)
+            return NetResult(ok=True, rendered=nft_text,
+                             warning=_join(peer_warning, lan_warning))
         except (subprocess.CalledProcessError, OSError) as exc:
             return NetResult(ok=False, rendered=nft_text,
                              error=(getattr(exc, "stderr", None) or str(exc)).strip())
@@ -496,3 +502,7 @@ class LinuxBackend:
             if not self._has_local_lo_route(routes):
                 raise RuntimeError(
                     f"post-apply verification missing {label} local route table {tbl}")
+
+
+def _join(*warnings: str | None) -> str:
+    return "; ".join(w for w in warnings if w)
