@@ -1450,6 +1450,8 @@ def _run_restore(state, doc: dict) -> dict:
     exactly as they do to a restore. An undo that locks the owner out is not an undo."""
     try:
         result = restore_backup(state, doc)
+    except backup_mod.NetworkSetMismatch as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except (ValueError, KeyError, TypeError) as exc:
         raise HTTPException(status_code=400, detail=f"invalid backup: {exc}")
     if not result.ok:

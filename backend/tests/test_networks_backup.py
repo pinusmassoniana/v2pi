@@ -75,7 +75,9 @@ def test_restore_refuses_to_drop_or_move_a_network(state2):
                    subscriptions=[dict(s, networks=[]) for s in doc["subscriptions"]])
     with pytest.raises(ValueError, match="no network 2"):
         import_state(state2.store, without)
-    moved = dict(doc, networks=[dict(n, vlan_id=4, iface="eth0.4") if n["id"] == 2 else n
+    moved = dict(doc, networks=[dict(n, vlan_id=4, iface="eth0.4",
+                                     settings={**n["settings"], "segment_iface": "eth0.4"})
+                                if n["id"] == 2 else n
                                 for n in doc["networks"]])
     with pytest.raises(ValueError, match="another VLAN"):
         import_state(state2.store, moved)
@@ -110,3 +112,44 @@ def test_restore_route_builds_views_for_new_networks(settings, stub_xray):
         assert r.status_code == 200, r.text
         assert state.network_ids() == [1, 2]
         assert 2 in app.state.network_components
+
+
+@pytest.mark.parametrize("mutate, match", [
+    (lambda n: n["settings"].update(dhcp_lease="12h\ndhcp-script=/x"), "dhcp_lease"),
+    (lambda n: n["settings"].update(segment_ip="not-an-ip"), "segment_ip"),
+    (lambda n: n["settings"].update(segment_iface="eth0.9"), "segment_iface"),
+    (lambda n: n["settings"].update(default_profile_id="999"), "profile"),
+    (lambda n: n["settings"].update(segment_ip="192.168.10.7"), "segment"),
+    (lambda n: n.update(vlan_id=2, iface="eth0.2"), "VLAN"),
+])
+def test_backup_checks_every_networks_settings(state2, mutate, match):
+    from pi_gw_panel.backup import validate_document
+    doc = export_state(state2.store)
+    doc["settings"].update(segment_ip="192.168.10.1", segment_iface="eth0.2")
+    two = next(n for n in doc["networks"] if n["id"] == 2)
+    mutate(two)
+    with pytest.raises(ValueError, match=match):
+        validate_document(dict(doc), state2.settings)
+
+
+def test_backup_refuses_a_self_access_row(state2):
+    from pi_gw_panel.backup import validate_document
+    doc = export_state(state2.store)
+    with pytest.raises(ValueError, match="itself"):
+        validate_document(dict(doc, access=[*doc["access"], [2, "2"]]), state2.settings)
+
+
+def test_restore_route_reports_a_network_mismatch_as_409(settings, stub_xray, state2):
+    from conftest import _login
+    from fastapi.testclient import TestClient
+
+    from pi_gw_panel.app import create_app
+    doc = export_state(state2.store)
+    doc = dict(doc, networks=[n for n in doc["networks"] if n["id"] != 2],
+               access=[r for r in doc["access"] if r[0] != 2 and r[1] != "2"],
+               nodes=[n for n in doc["nodes"] if n["network_id"] != 2],
+               subscriptions=[dict(s, networks=[]) for s in doc["subscriptions"]])
+    with TestClient(create_app(settings, state=state2)) as c:
+        h = {"X-CSRF-Token": _login(c)}
+        r = c.post("/api/restore", json=doc, headers=h)
+        assert r.status_code == 409 and "delete it" in r.text

@@ -185,10 +185,12 @@ async def create_network(body: ClientNetworkIn, request: Request, _: None = Depe
     return await anyio.to_thread.run_sync(_out, root, _row(root, net_id), warning)
 
 
-def _patch(root, net_id: int, body: ClientNetworkPatch) -> str:
+def _patch(root, net_id: int, body: ClientNetworkPatch, client_ip: str | None = None) -> str:
     data = body.model_dump(exclude_none=True)
     with apply_lock:
         _row(root, net_id)
+        if data.get("gateway_access") is False and root.network(net_id).store.gateway_access():
+            _guard_own_gateway(root, client_ip, net_id)
         segment = {k: data[k] for k in ("segment_ip", "dhcp_start", "dhcp_end") if k in data}
         if segment:                     # validated before anything is written
             plan = NetPlan.from_store(root.network(net_id).store, root.network(net_id).settings)
@@ -212,7 +214,8 @@ def _patch(root, net_id: int, body: ClientNetworkPatch) -> str:
 async def patch_network(net_id: int, body: ClientNetworkPatch, request: Request,
                         _: None = Depends(require_auth), __: None = Depends(require_csrf)):
     root = request.app.state.app_state
-    warning = await anyio.to_thread.run_sync(_patch, root, net_id, body)
+    warning = await anyio.to_thread.run_sync(_patch, root, net_id, body,
+                                             request.client.host if request.client else None)
     return await anyio.to_thread.run_sync(_out, root, _row(root, net_id), warning)
 
 
@@ -269,7 +272,20 @@ def get_access(request: Request, _: None = Depends(require_auth)):
     return _access(request.app.state.app_state)
 
 
-def _put_access(root, body: AccessIO) -> AccessIO:
+def _guard_own_gateway(root, client_ip: str | None, net_id: int) -> None:
+    """Closing the gateway to the network the request comes from would cut off this browser."""
+    try:
+        ip = ipaddress.ip_address(client_ip or "")
+    except ValueError:
+        return
+    for plan in _plans(root):
+        if plan.net_id == net_id and plan.segment_ip and ip in ipaddress.ip_network(
+                f"{plan.segment_ip}/24", strict=False):
+            raise HTTPException(409, "you are connected from this network: closing its gateway "
+                                     "access would cut off this panel. Change it from another network.")
+
+
+def _put_access(root, body: AccessIO, client_ip: str | None = None) -> AccessIO:
     with apply_lock:
         ids = set(root.store.network_ids())
         for src, dst in body.rows:
@@ -279,6 +295,9 @@ def _put_access(root, body: AccessIO) -> AccessIO:
                 raise HTTPException(422, "a network does not need access to itself")
         if not set(body.gateway) <= ids:
             raise HTTPException(422, "unknown network in gateway flags")
+        for net_id, on in body.gateway.items():
+            if not on and root.network(net_id).store.gateway_access():
+                _guard_own_gateway(root, client_ip, net_id)
         root.store.replace_access(list(body.rows), body.gateway)
         res = sync_net(root)
         # Every network's xray config carries what its matrix denies (see `_deny_nets`).
@@ -292,4 +311,5 @@ def _put_access(root, body: AccessIO) -> AccessIO:
 @router.put("/networks/access", response_model=AccessIO)
 def put_access(body: AccessIO, request: Request, _: None = Depends(require_auth),
                __: None = Depends(require_csrf)):
-    return _put_access(request.app.state.app_state, body)
+    return _put_access(request.app.state.app_state, body,
+                       request.client.host if request.client else None)

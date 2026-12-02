@@ -145,3 +145,19 @@ def test_lan_access_edit_reapplies_every_networks_xray(api, monkeypatch):
     monkeypatch.setattr(networks, "reapply_active_node", lambda st: seen.append(st.store.net_id))
     assert c.put("/api/network", json={"lan_access_enabled": False}, headers=h).status_code == 200
     assert sorted(seen) == [1, 2]
+
+
+def test_access_refuses_to_cut_off_the_requesters_own_gateway(api):
+    from fastapi import HTTPException
+
+    from pi_gw_panel.api import networks
+    from pi_gw_panel.api.schemas import AccessIO
+    c, h, state = api
+    assert _new(c, h, gateway_access=True).status_code == 201
+    body = AccessIO(rows=[], gateway={1: True, 2: False})
+    with pytest.raises(HTTPException) as exc:
+        networks._put_access(state, body, client_ip="192.168.20.55")
+    assert exc.value.status_code == 409
+    assert state.network(2).store.gateway_access() is True
+    networks._put_access(state, body, client_ip="192.168.1.10")      # from the home LAN: fine
+    assert state.network(2).store.gateway_access() is False

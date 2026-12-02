@@ -303,6 +303,8 @@ class BackupNetwork(_Strict):
         if unknown:
             raise ValueError(f"network {self.id}: unsupported setting keys: "
                              f"{', '.join(sorted(unknown))}")
+        if any(len(v) > 2048 for v in self.settings.values()):
+            raise ValueError(f"network {self.id}: setting value is too long")
         validate_setting_values(self.settings)
         return self
 
@@ -355,7 +357,10 @@ class BackupDocument(_Strict):
         network_ids = {n.id for n in self.networks} | {1}
         if len(self.networks) != len({n.id for n in self.networks}):
             raise ValueError("duplicate network id")
+        _check_networks(self, profiles, (info.context or {}).get("live"))
         for src, dst in self.access:
+            if dst == str(src):
+                raise ValueError(f"access row {src} -> {dst}: a network does not need access to itself")
             if src not in network_ids or (dst != "lan" and (not dst.isdigit()
                                                             or int(dst) not in network_ids)):
                 raise ValueError(f"access row {src} -> {dst} names a missing network")
@@ -422,6 +427,42 @@ class BackupDocument(_Strict):
         elif raw != self.routing.default_action:
             raise ValueError("settings.routing_default_action conflicts with "
                              "routing.default_action")
+
+
+def _check_networks(doc: "BackupDocument", profiles: set[int], live: Settings | None) -> None:
+    """Networks 2+ get the checks network 1's settings get, plus the ones only a set of networks
+    needs: one VLAN and one /24 each, and a segment interface that is the network's own. All of
+    it before anything is stopped, so a bad document costs nothing."""
+    ifaces = {str(doc.settings.get("segment_iface") or "")} - {""}
+    nets = set()
+    if doc.settings.get("segment_ip"):
+        nets.add(ipaddress.ip_network(f"{doc.settings['segment_ip']}/24", strict=False))
+    one = next((n for n in doc.networks if n.id == 1), None)
+    vlans = {one.vlan_id} - {None} if one else set()
+    ifaces |= {one.iface} - {""} if one else set()
+    for net in doc.networks:
+        if net.id == 1:
+            continue
+        where = f"network {net.id}"
+        if net.vlan_id in vlans or net.iface in ifaces:
+            raise ValueError(f"{where}: VLAN {net.vlan_id} is used twice")
+        vlans.add(net.vlan_id)
+        ifaces.add(net.iface)
+        cfg = net.settings
+        if cfg.get("segment_iface") and cfg["segment_iface"] != net.iface:
+            raise ValueError(f"{where}: segment_iface {cfg['segment_iface']!r} is not its own "
+                             f"interface {net.iface!r}")
+        try:
+            _validate_network_settings(cfg, live)
+        except ValueError as exc:
+            raise ValueError(f"{where}: {exc}") from exc
+        if cfg.get("segment_ip"):
+            subnet = ipaddress.ip_network(f"{cfg['segment_ip']}/24", strict=False)
+            if subnet in nets:
+                raise ValueError(f"{where}: segment {subnet} is used twice")
+            nets.add(subnet)
+        if cfg.get("default_profile_id") and int(cfg["default_profile_id"]) not in profiles:
+            raise ValueError(f"{where}: default_profile_id references missing profile")
 
 
 def _validate_network_settings(settings: dict, live: Settings | None = None) -> None:
@@ -796,6 +837,10 @@ def _profile_from(profile: BackupProfile) -> TuningProfile:
     return TuningProfile(**values)
 
 
+class NetworkSetMismatch(ValueError):
+    """The document's networks do not match this box's in a way a restore will not change."""
+
+
 def check_network_set(store, doc: "BackupDocument") -> None:
     """A restore adds networks and rewrites the ones it names, but never removes one or moves its
     segment: the host still carries that VLAN, and only the network's own rows record what is owed
@@ -804,15 +849,16 @@ def check_network_set(store, doc: "BackupDocument") -> None:
     if doc.schema_version < 4:
         return
     named = {n.id: n for n in doc.networks}
+    ValueError_ = NetworkSetMismatch
     for row in store.list_networks():
         if row["id"] == 1:
             continue
         net = named.get(row["id"])
         if net is None:
-            raise ValueError(f"the backup has no network {row['id']} ({row['name']}); "
+            raise ValueError_(f"the backup has no network {row['id']} ({row['name']}); "
                              f"delete it in the panel first")
         if (net.vlan_id, net.iface) != (row["vlan_id"], row["iface"]):
-            raise ValueError(f"network {row['id']} is on another VLAN in the backup; "
+            raise ValueError_(f"network {row['id']} is on another VLAN in the backup; "
                              f"delete it in the panel first")
 
 
