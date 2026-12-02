@@ -1,4 +1,5 @@
 from functools import lru_cache
+import anyio
 import copy
 import hmac
 import ipaddress
@@ -1480,7 +1481,21 @@ def post_restore(body: dict, request: Request,
         raise HTTPException(status_code=400, detail="not a valid backup file")
     # The snapshot of what this restore replaced comes back named, or the operator has no way to
     # know an undo exists.
-    return _run_restore(get_state(request), body)
+    out = _run_restore(get_state(request), body)
+    _sync_views(request)
+    return out
+
+
+def _sync_views(request: Request) -> None:
+    """A restore can add networks; each needs its view and background loops."""
+    from pi_gw_panel.api.networks import start_components
+    from pi_gw_panel.state import add_network
+    root = root_of(get_state(request))
+    for net_id in root.store.network_ids():
+        if net_id != 1 and net_id not in root.views:
+            view = add_network(root, net_id)
+            # sync route, worker thread: the loops start on the event loop
+            anyio.from_thread.run_sync(start_components, request.app, view)
 
 
 @router.get("/backups", response_model=list[BackupFileOut])
@@ -1517,8 +1532,9 @@ def post_restore_undo(request: Request,
                             detail=f"could not read that snapshot: {exc}") from exc
     # The undo takes a snapshot of its own on the way through, so undoing an undo is possible —
     # and the one being restored from stays on disk, because the pruner keeps the newest 10.
-    return {**_run_restore(state, doc), "undone_from": newest["name"],
-            "snapshot_taken_at": newest["created_at"]}
+    out = _run_restore(state, doc)
+    _sync_views(request)
+    return {**out, "undone_from": newest["name"], "snapshot_taken_at": newest["created_at"]}
 
 
 # --- subscriptions ---

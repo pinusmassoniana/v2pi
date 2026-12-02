@@ -195,7 +195,7 @@ def test_the_document_carries_the_protocol_and_still_reads_an_older_one(tmp_path
     src.add_node(_trojan(name="t"))
     src.add_node(_ss(name="s"))
     document = export_state(src)
-    assert document["schema_version"] == BACKUP_SCHEMA == 3
+    assert document["schema_version"] == BACKUP_SCHEMA == 4
     assert [n["protocol"] for n in document["nodes"]] == ["trojan", "shadowsocks"]
 
     dst = store("dst.db")

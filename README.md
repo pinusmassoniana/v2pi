@@ -211,6 +211,13 @@ swap, because Compose tags the built image with the `image:` value and a digest 
 `V2PI_IMAGE=v2pi-local docker compose up --build`. Do not leave a mutable local tag in place of the
 production digest on a real gateway.
 
+### Upgrading to v3
+v3 adds client networks: each VLAN gets its own xray, exit server and failover list. The first start
+migrates the database one way and leaves the old file next to it as `pi_gw_panel.pre-v3.sqlite`; to go
+back to v2, stop the panel and put that copy back in place of `pi_gw_panel.sqlite`. Backups from v3
+carry every network; a restore adds the networks it names but never removes one, so delete a network
+in the panel first if the backup should not have it.
+
 ## Router setup
 
 The panel owns the gateway. Your router is the one box it never touches, and you configure it once:

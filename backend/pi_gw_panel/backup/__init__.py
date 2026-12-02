@@ -27,7 +27,7 @@ from pi_gw_panel.models import (SS_METHODS, Node, RoutingRule, Subscription,
 from pi_gw_panel.net_control.render import reservation_value_issue
 from pi_gw_panel.nodes.store import _NODE_COLS, _node_values, _PROFILE_COLS, _profile_values
 
-BACKUP_SCHEMA = 3
+BACKUP_SCHEMA = 4
 MAX_NODES = 5000
 MAX_SUBSCRIPTIONS = 256
 MAX_PROFILES = 256
@@ -68,6 +68,14 @@ _SETTINGS_SET = frozenset(_SETTINGS_KEYS)
 _SETTINGS_NEVER_BACKED_UP = frozenset({"rw_private_key", "rw_clients"})
 
 _NODE_DUMP = ("id",) + _NODE_COLS
+# A network's settings worth carrying: everything but the host-provisioning ledger and runtime
+# state (active node, session counters, failover bookkeeping) that only means something on the
+# box that wrote it. Its default action travels in its routing block.
+_NET_BACKUP_KEYS = frozenset(
+    k for k in NETWORK_KEYS
+    if not k.startswith(("managed_", "provision", "pending", "prev_", "active", "session_base",
+                         "last_", "data_used", "proxy_abs"))
+    and not k.endswith("_journal") and k != "routing_default_action")
 _PROFILE_DUMP = ("id",) + _PROFILE_COLS + ("noises",)
 
 
@@ -149,6 +157,13 @@ class BackupProfile(_Strict):
     tls_max: str = Field(default="", max_length=32)
 
 
+class BackupSubNetwork(_Strict):
+    network_id: int = Field(ge=1, le=16)
+    enabled: bool = True
+    injection: dict[str, Any] | None = None
+    fetch_via: Literal["own", "direct"] = "own"
+
+
 class BackupSubscription(_Strict):
     id: int = Field(gt=0)
     name: str = Field(min_length=1, max_length=512)
@@ -157,10 +172,12 @@ class BackupSubscription(_Strict):
     interval_sec: int = Field(default=0, ge=0, le=31_536_000)
     enabled: bool = True
     default_profile_id: int | None = Field(default=None, gt=0)
+    per_network: bool = False                                     # schema 4
+    networks: list[BackupSubNetwork] = Field(default_factory=list, max_length=16)
 
     @model_validator(mode="after")
     def bounded_injection(self):
-        stack = [(self.injection, 0)]
+        stack = [(self.injection, 0), *((n.injection, 0) for n in self.networks if n.injection)]
         items = 0
         while stack:
             value, depth = stack.pop()
@@ -212,6 +229,7 @@ class BackupNode(_Strict):
     stale: bool = False
     tuning_profile_id: int | None = Field(default=None, gt=0)
     position: int = Field(default=0, ge=0, le=MAX_NODES)
+    network_id: int | None = Field(default=None, ge=1, le=16)   # schema 4: a per-network copy
 
 
     @model_validator(mode="after")
@@ -266,8 +284,31 @@ class BackupRouting(_Strict):
     default_action: Literal["direct", "proxy", "block"] = "proxy"
 
 
+class BackupNetwork(_Strict):
+    """Schema 4: one client network. Network 1's settings and routing stay at the top level (as in
+    schema 3); its entry carries only the network's own fields."""
+    id: int = Field(ge=1, le=16)
+    name: str = Field(min_length=1, max_length=32)
+    accent: str = Field(default="g2", pattern=r"^[a-z0-9]{1,8}$")
+    vlan_id: int | None = Field(default=None, ge=2, le=4094)
+    iface: str = Field(default="", max_length=15, pattern=r"^[A-Za-z0-9_.-]*$")
+    gateway_access: bool = False
+    hwid_salt: str = Field(default="", pattern=r"^[0-9a-f]{0,32}$")
+    settings: dict[str, str] = Field(default_factory=dict, max_length=64)
+    routing: BackupRouting = Field(default_factory=lambda: BackupRouting())
+
+    @model_validator(mode="after")
+    def known_settings(self):
+        unknown = set(self.settings) - _NET_BACKUP_KEYS
+        if unknown:
+            raise ValueError(f"network {self.id}: unsupported setting keys: "
+                             f"{', '.join(sorted(unknown))}")
+        validate_setting_values(self.settings)
+        return self
+
+
 class BackupDocument(_Strict):
-    schema_version: Literal[1, 2, 3]
+    schema_version: Literal[1, 2, 3, 4]
     created_at: int | None = Field(default=None, ge=0)
     nodes: list[BackupNode] = Field(default_factory=list, max_length=MAX_NODES)
     subscriptions: list[BackupSubscription] = Field(
@@ -276,6 +317,8 @@ class BackupDocument(_Strict):
     routing: BackupRouting
     reservations: list[BackupReservation] = Field(default_factory=list, max_length=MAX_RESERVATIONS)
     settings: dict[str, str | int | bool] = Field(default_factory=dict, max_length=64)
+    networks: list[BackupNetwork] = Field(default_factory=list, max_length=16)   # schema 4
+    access: list[tuple[int, str]] = Field(default_factory=list, max_length=16 * 17)
 
     @model_validator(mode="before")
     @classmethod
@@ -309,14 +352,26 @@ class BackupDocument(_Strict):
         for sub in self.subscriptions:
             if sub.default_profile_id is not None and sub.default_profile_id not in profiles:
                 raise ValueError(f"subscription {sub.id} references missing profile")
+        network_ids = {n.id for n in self.networks} | {1}
+        if len(self.networks) != len({n.id for n in self.networks}):
+            raise ValueError("duplicate network id")
+        for src, dst in self.access:
+            if src not in network_ids or (dst != "lan" and (not dst.isdigit()
+                                                            or int(dst) not in network_ids)):
+                raise ValueError(f"access row {src} -> {dst} names a missing network")
+        for sub in self.subscriptions:
+            if any(n.network_id not in network_ids for n in sub.networks):
+                raise ValueError(f"subscription {sub.id} references a missing network")
         identities = set()
         for node in self.nodes:
+            if node.network_id is not None and node.network_id not in network_ids:
+                raise ValueError(f"node {node.id} references a missing network")
             if node.subscription_id is not None and node.subscription_id not in subscriptions:
                 raise ValueError(f"node {node.id} references missing subscription")
             if node.tuning_profile_id is not None and node.tuning_profile_id not in profiles:
                 raise ValueError(f"node {node.id} references missing profile")
             identity = (node.subscription_id, node.address, node.port, node.uuid,
-                        node.path, node.sni, node.short_id)
+                        node.path, node.sni, node.short_id, node.network_id)
             if identity in identities:
                 raise ValueError("duplicate node identity")
             identities.add(identity)
@@ -486,14 +541,17 @@ def export_state(store) -> dict:
             f"SELECT key,value FROM network_settings WHERE network_id=1 AND key IN ({marks})",
             (*_SETTINGS_KEYS, *_SETTINGS_KEYS)).fetchall()
         settings = {row["key"]: row["value"] for row in setting_rows}
-        # ponytail: schema 3 has no networks — the shared rows only, until the backup carries them
-        nodes = [{k: v for k, v in _node_dict(node).items() if k != "network_id"}
-                 for node in store.list_nodes() if node.network_id is None]
+        nodes = [_node_dict(node) for node in store.list_nodes()]
         subscriptions = [
             {"id": sub.id, "name": sub.name, "url": sub.url, "injection": sub.injection,
              "interval_sec": sub.interval_sec, "enabled": sub.enabled,
-             "default_profile_id": sub.default_profile_id}
+             "default_profile_id": sub.default_profile_id, "per_network": sub.per_network,
+             "networks": [{"network_id": n, **cfg}
+                          for n, cfg in sorted(store.get_sub_networks(sub.id).items())]}
             for sub in store.list_subscriptions()]
+        networks = [_network_dict(store, row) for row in store.list_networks()]
+        access = [[r["src"], r["dst"]] for r in store._conn.execute(
+            "SELECT src, dst FROM network_access ORDER BY src, dst").fetchall()]
         profiles = [_profile_dict(profile) for profile in store.list_profiles()]
         reservations = [
             {"mac": res.mac, "ip": res.ip, "name": res.name}
@@ -513,7 +571,24 @@ def export_state(store) -> dict:
         "profiles": profiles,
         "routing": {"rules": rules, "default_action": default_action},
         "settings": settings,
+        "networks": networks,
+        "access": access,
     })
+
+
+def _network_dict(store, row: dict) -> dict:
+    out = {k: row[k] for k in ("id", "name", "accent", "vlan_id", "iface", "hwid_salt")}
+    out["gateway_access"] = bool(row["gateway_access"])
+    if row["id"] != 1:          # network 1's live at the top level
+        scoped = store.scoped(row["id"])
+        rows = store._conn.execute(
+            "SELECT key, value FROM network_settings WHERE network_id = ?", (row["id"],)).fetchall()
+        out["settings"] = {r["key"]: r["value"] for r in rows if r["key"] in _NET_BACKUP_KEYS}
+        out["routing"] = {
+            "rules": [{"type": r.type, "value": r.value, "action": r.action, "enabled": r.enabled,
+                       "label": r.label, "dataset": r.dataset} for r in scoped.get_routing()],
+            "default_action": scoped.get_setting("routing_default_action") or "proxy"}
+    return out
 
 
 def backups_dir(settings) -> str:
@@ -721,6 +796,50 @@ def _profile_from(profile: BackupProfile) -> TuningProfile:
     return TuningProfile(**values)
 
 
+def check_network_set(store, doc: "BackupDocument") -> None:
+    """A restore adds networks and rewrites the ones it names, but never removes one or moves its
+    segment: the host still carries that VLAN, and only the network's own rows record what is owed
+    a removal. Delete or re-create it in the panel first. Schema < 4 names no networks and leaves
+    networks 2+ as they are."""
+    if doc.schema_version < 4:
+        return
+    named = {n.id: n for n in doc.networks}
+    for row in store.list_networks():
+        if row["id"] == 1:
+            continue
+        net = named.get(row["id"])
+        if net is None:
+            raise ValueError(f"the backup has no network {row['id']} ({row['name']}); "
+                             f"delete it in the panel first")
+        if (net.vlan_id, net.iface) != (row["vlan_id"], row["iface"]):
+            raise ValueError(f"network {row['id']} is on another VLAN in the backup; "
+                             f"delete it in the panel first")
+
+
+def _import_networks(store, doc: "BackupDocument") -> None:
+    existing = set(store.network_ids())
+    for net in doc.networks:
+        fields = {"name": net.name, "accent": net.accent, "vlan_id": net.vlan_id,
+                  "iface": net.iface, "gateway_access": int(net.gateway_access)}
+        if net.id == 1:
+            store.update_network(1, **fields)
+            continue
+        if net.id in existing:   # same VLAN (check_network_set); keep its salt and host ledger
+            store.update_network(net.id, **fields)
+            marks = ",".join("?" for _ in _NET_BACKUP_KEYS)
+            store._conn.execute(f"DELETE FROM network_settings WHERE network_id=? AND key IN "
+                                f"({marks})", (net.id, *sorted(_NET_BACKUP_KEYS)))
+        else:
+            store.insert_network(id=net.id, position=net.id, created_at=int(time.time()),
+                                 hwid_salt=net.hwid_salt, **fields)
+        scoped = store.scoped(net.id)
+        for key, value in net.settings.items():
+            scoped.set_setting(key, value)
+        scoped.set_setting("routing_default_action", net.routing.default_action)
+        scoped.replace_routing([RoutingRule(id=None, position=i, **rule.model_dump())
+                                for i, rule in enumerate(net.routing.rules)])
+
+
 def _node_from(node: BackupNode) -> Node:
     return Node(**node.model_dump())
 
@@ -734,7 +853,7 @@ def import_state(store, doc: dict | BackupDocument, live: Settings | None = None
     """
     validated = validate_document(doc, live)
     profiles = [_profile_from(profile) for profile in validated.profiles]
-    subscriptions = [Subscription(**sub.model_dump()) for sub in validated.subscriptions]
+    subscriptions = [Subscription(**sub.model_dump(exclude={"networks"})) for sub in validated.subscriptions]
     nodes = [_node_from(node) for node in validated.nodes]
     rules = [RoutingRule(id=None, position=index, **rule.model_dump())
              for index, rule in enumerate(validated.routing.rules)]
@@ -757,6 +876,7 @@ def import_state(store, doc: dict | BackupDocument, live: Settings | None = None
         # public key may be stored at all and whether `rw_enabled` can honestly be honoured.
         local_private = (store.get_setting("rw_private_key") or "").strip()
         local_public = (store.get_setting("rw_public_key") or "").strip()
+        check_network_set(store, validated)
         conn.execute("DELETE FROM node_health")
         conn.execute("DELETE FROM nodes")
         conn.execute("DELETE FROM subscriptions")
@@ -769,6 +889,8 @@ def import_state(store, doc: dict | BackupDocument, live: Settings | None = None
         conn.execute(f"DELETE FROM settings WHERE key IN ({marks})", _SETTINGS_KEYS)
         conn.execute(f"DELETE FROM network_settings WHERE network_id=1 AND key IN ({marks})",
                      _SETTINGS_KEYS)
+        if validated.schema_version >= 4:      # before the rows that name them
+            _import_networks(store, validated)
         for profile in profiles:
             columns = ("id",) + _PROFILE_COLS + ("noises_json",)
             values = (profile.id, *_profile_values(profile), json.dumps(profile.noises))
@@ -778,9 +900,13 @@ def import_state(store, doc: dict | BackupDocument, live: Settings | None = None
         for sub in subscriptions:
             conn.execute(
                 "INSERT INTO subscriptions (id,name,url,injection_json,interval_sec,enabled,"
-                "default_profile_id) VALUES (?,?,?,?,?,?,?)",
+                "default_profile_id,per_network) VALUES (?,?,?,?,?,?,?,?)",
                 (sub.id, sub.name, sub.url, json.dumps(sub.injection), sub.interval_sec,
-                 int(sub.enabled), sub.default_profile_id))
+                 int(sub.enabled), sub.default_profile_id, int(sub.per_network)))
+        for doc_sub in validated.subscriptions:
+            for n in doc_sub.networks:
+                store.set_sub_network(doc_sub.id, n.network_id, enabled=n.enabled,
+                                      injection=n.injection, fetch_via=n.fetch_via)
         for node in nodes:
             columns = ("id",) + _NODE_COLS
             values = (node.id, *_node_values(node))
@@ -853,6 +979,13 @@ def import_state(store, doc: dict | BackupDocument, live: Settings | None = None
                 settings["rw_enabled"] = "0"
         for key, value in settings.items():
             _put_setting(conn, key, value)
+        if validated.schema_version >= 4:      # the matrix is the truth; the key mirrors it
+            rows = {tuple(r) for r in validated.access}
+            if "lan_access_enabled" in settings:   # an edited document: network 1's flag wins
+                rows.discard((1, "lan"))
+                if settings["lan_access_enabled"] == "1":
+                    rows.add((1, "lan"))
+            store.replace_access(sorted(rows), {})
     return {
         "nodes": len(nodes), "subscriptions": len(subscriptions),
         "profiles": len(profiles), "routing_rules": len(rules),

@@ -187,6 +187,8 @@ def test_restore_schema3_backup_lands_in_net1(tmp_path):
     _populate(src)
     src.set_setting("kill_switch_enabled", "0")
     doc = export_state(src)
+    doc["schema_version"] = 3                      # a pre-network document
+    del doc["networks"], doc["access"]
 
     dst = _store(tmp_path / "dst")
     dst._conn.execute("INSERT INTO networks(id, name, vlan_id) VALUES(2, 'Other', 3)")

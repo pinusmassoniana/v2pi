@@ -1042,6 +1042,7 @@ def restore_backup(state, document) -> RestoreResult:
     # `NetPlan.from_store`, `host_provision`), so the guard now judges the same configuration the
     # restore is about to reconfigure.
     validated = backup_mod.validate_document(document, state.settings)
+    backup_mod.check_network_set(state.store, validated)
     with apply_lock:
         # Snapshot AND restore are one serialized operation (audit FIX-E-2): taking the snapshot
         # before the lock let a concurrent mutation (e.g. a manual Connect) commit in the gap and
