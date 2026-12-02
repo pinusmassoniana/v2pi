@@ -25,7 +25,7 @@ from pi_gw_panel.api.schemas import (
     GeoOut, GeoFileOut, GeoUpdateIn, GeoUpdateOut,
     ReservationIn, ReservationPatch, ReservationOut, ReservationsOut,
     RouteTestIn, RouteTestOut, DiagnoseOut, EventsOut, IncidentOut, TrafficUsageOut, TrafficDayOut,
-    NetworkBriefOut, NetworkOut, NetworkIn, NetworkSegmentOut, NetworkStatusOut, RouterRecOut,
+    NetworkBriefOut, SubNetworkOut, NetworkOut, NetworkIn, NetworkSegmentOut, NetworkStatusOut, RouterRecOut,
     ConnEventOut, TrafficHistoryOut,
     TokenCreateIn, TokenOut, TokenCreatedOut, AuditEntryOut, BackupFileOut,
     RwOut, RwIn, RwClientIn, RwClientPatch, RwClientOut, RwLinkOut, RwConfigOut, RwShortIdOut,
@@ -94,7 +94,7 @@ def _node_out(n: Node) -> NodeOut:
                    sni=n.sni, public_key=n.public_key, short_id=n.short_id,
                    fingerprint=n.fingerprint, path=n.path, host=n.host, mode=n.mode, alpn=n.alpn,
                    note=n.note, subscription_id=n.subscription_id, stale=n.stale,
-                   tuning_profile_id=n.tuning_profile_id)
+                   tuning_profile_id=n.tuning_profile_id, network_id=n.network_id)
 
 
 def _clamp_interval(sec: int) -> int:
@@ -179,7 +179,20 @@ def _sub_out(state, sub: Subscription, node_count: int | None = None) -> Subscri
         default_profile_id=sub.default_profile_id, last_fetched=sub.last_fetched,
         last_status=sub.last_status, last_path=sub.last_path, last_error=sub.last_error,
         up_bytes=sub.up_bytes, down_bytes=sub.down_bytes, total_bytes=sub.total_bytes,
-        expire_at=sub.expire_at, node_count=node_count, last_skipped=sub.last_skipped)
+        expire_at=sub.expire_at, node_count=node_count, last_skipped=sub.last_skipped,
+        per_network=sub.per_network, networks=_sub_networks_out(state, sub))
+
+
+def _sub_networks_out(state, sub: Subscription) -> list[SubNetworkOut]:
+    store = root_of(state).store
+    cfgs = store.get_sub_networks(sub.id)
+    out = []
+    for net_id in store.network_ids():
+        cfg = cfgs.get(net_id) or {"enabled": True, "injection": None, "fetch_via": "own"}
+        out.append(SubNetworkOut(network_id=net_id, **cfg,
+                                 node_count=len(store.list_nodes_for_sub(sub.id, net_id)),
+                                 last_error=service.net_error(store, sub.id, net_id)))
+    return out
 
 
 def _pick_best_node(store, subscription_id):
@@ -798,6 +811,9 @@ def apply(node_id: int, request: Request,
     node = state.store.get_node(node_id)
     if node is None:
         raise HTTPException(status_code=404, detail="node not found")
+    if node.network_id is not None and node.network_id != state.store.net_id:
+        raise HTTPException(status_code=409,
+                            detail=f"this copy of the node belongs to network {node.network_id}")
     res = apply_node(node, state.settings, state.supervisor, state.net,
                      store=state.store, xray_bin=state.xray_bin)
     if not res.ok:
@@ -1541,6 +1557,13 @@ def update_sub(sub_id: int, body: SubscriptionPatch, request: Request,
         _check_sub_url(patch["url"])
     if "default_profile_id" in patch:
         _check_profile_id(state.store, patch["default_profile_id"])
+    networks = patch.pop("networks", None) or []
+    known = set(state.store.network_ids())
+    if any(n["network_id"] not in known for n in networks):
+        raise HTTPException(status_code=422, detail="no such network")
+    for n in networks:
+        state.store.set_sub_network(sub_id, n["network_id"], enabled=n["enabled"],
+                                    injection=n["injection"], fetch_via=n["fetch_via"])
     for k, v in patch.items():
         setattr(sub, k, v)
     sub.interval_sec = _clamp_interval(sub.interval_sec)

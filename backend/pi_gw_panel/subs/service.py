@@ -5,6 +5,7 @@ import uuid as _uuid
 
 from pi_gw_panel.config import SETTINGS_DEFAULTS
 from pi_gw_panel.controller import ApplyResult, apply_lock, apply_node
+from pi_gw_panel.health import priority
 from pi_gw_panel.models import Subscription
 from pi_gw_panel.subs.fetcher import fetch
 from pi_gw_panel.subs.inject import host_tokens
@@ -56,6 +57,8 @@ def refresh(state, sub: Subscription) -> dict:
             return {"ok": False, "status": "error: subscription was deleted",
                     "error": "subscription was deleted", "added": 0, "updated": 0,
                     "removed": 0, "path": "direct"}
+        if current.per_network:
+            return _refresh_per_network(state, current)
         proxy = tunnel_proxy(state)
         path = "tunnel" if proxy else "direct"
         success = False
@@ -100,6 +103,7 @@ def refresh(state, sub: Subscription) -> dict:
                         state.store.update_node(old_active)
                 raise RuntimeError(getattr(applied, "error", "active node re-apply failed"))
             _apply_userinfo(current, headers)
+            _follow_variants(state, current, fetched=None)   # back from per-network copies
             note = f" (capped at {MAX_NODES})" if capped else ""
             skipped = counts.get("skipped_deletes", 0)
             if skipped:
@@ -133,6 +137,127 @@ def refresh(state, sub: Subscription) -> dict:
             log.exception("subs.refresh: failed to persist lifecycle for subscription %s", current.id)
             result.update(ok=False, status=f"error: {_short(exc)}", error=str(exc))
         return result
+
+
+def _net_error_key(sub_id: int, net_id: int) -> str:
+    return f"sub_net_error:{sub_id}:{net_id}"
+
+
+def net_error(store, sub_id: int, net_id: int) -> str:
+    return store.get_setting(_net_error_key(sub_id, net_id)) or ""
+
+
+def _refresh_per_network(state, current: Subscription) -> dict:
+    """One fetch per enabled network: its own injection (falling back to the subscription's),
+    its own HWID subject (network 1 keeps the old one, others mix in the network's random salt so
+    a reused id never inherits an HWID), its own fetch path and its own copies of the nodes.
+    ponytail: no fetch-time PATCH re-check or truncation cap note here; the shared path has them."""
+    cfgs = state.store.get_sub_networks(current.id)
+    salts = {r["id"]: r["hwid_salt"] for r in state.store.list_networks()}
+    secret = getattr(state.settings, "session_secret", "")
+    totals = {"added": 0, "updated": 0, "removed": 0}
+    errors: dict[int, str] = {}
+    fetched: set[int] = set()
+    for net_id, view in _networks(state):
+        cfg = cfgs.get(net_id) or {"enabled": True, "injection": None, "fetch_via": "own"}
+        if not cfg["enabled"]:
+            continue
+        try:
+            subject = current.id if net_id == 1 else f"{current.id}:{salts.get(net_id, '')}"
+            tokens = host_tokens(machine_id(), app_secret=secret, subscription_id=subject)
+            proxy = tunnel_proxy(view) if cfg["fetch_via"] == "own" else None
+            injection = cfg["injection"] if cfg["injection"] is not None else current.injection
+            body, _path, headers = fetch(current.url, injection, tokens, proxy=proxy)
+            parsed = parse_subscription(body, limit=MAX_NODES + 1, skipped={})[:MAX_NODES]
+            if not parsed:
+                raise ValueError("zero valid nodes in subscription response")
+            actives = _actives(state)
+            old = {net_id: state.store.get_node(actives[net_id])} if net_id in actives else {}
+            counts = reconcile(state.store, current.id, parsed, set(actives.values()),
+                               current.default_profile_id, network_id=net_id)
+            if counts.get("active_downgrade"):
+                stored, offered = counts["active_downgrade"]
+                raise FeedDowngradeRefused(f"refusing the feed's security downgrade of the active "
+                                           f"node ({stored} -> {offered})", counts)
+            node = old.get(net_id)
+            if node is not None and node.network_id == net_id:
+                applied = _restart_networks(state, {net_id: actives[net_id]}, counts, old)
+                if applied is not None and not getattr(applied, "ok", True):
+                    state.store.update_node(node)
+                    raise RuntimeError(getattr(applied, "error", "active node re-apply failed"))
+            _apply_userinfo(current, headers)
+            for key in totals:
+                totals[key] += counts.get(key, 0)
+            fetched.add(net_id)
+        except Exception as exc:
+            errors[net_id] = f"{type(exc).__name__}: {exc}"
+            log.warning("subs: per-network refresh of %s for network %s failed: %s",
+                        current.id, net_id, exc)
+        state.store.set_setting(_net_error_key(current.id, net_id), errors.get(net_id, ""))
+    if not errors:                  # every network has its copies: move off the shared rows
+        _follow_variants(state, current, fetched=fetched)
+    ok = not errors
+    current.last_status = (f"ok: +{totals['added']} ~{totals['updated']} -{totals['removed']}"
+                           if ok else f"error: {len(errors)} network(s) failed")
+    current.last_error = None if ok else "; ".join(f"network {n}: {e}" for n, e in errors.items())
+    current.last_path = "per-network"
+    if ok:
+        current.last_fetched = _now_iso()
+    result = {**totals, "ok": ok, "status": current.last_status, "error": current.last_error,
+              "path": "per-network"}
+    try:
+        state.store.update_subscription_refresh(current, success=ok)
+    except Exception as exc:
+        log.exception("subs.refresh: failed to persist lifecycle for subscription %s", current.id)
+        result.update(ok=False, status=f"error: {_short(exc)}", error=str(exc))
+    return result
+
+
+def _follow_variants(state, sub: Subscription, fetched: set[int] | None) -> None:
+    """After the mode changed, move every network onto the copy it should now use and drop the
+    rest. `fetched` is the set of networks with their own copies (per-network mode), or None for
+    the shared rows. A network is moved by (name, address, port), first by position; a node some
+    network is still on is marked stale instead of deleted."""
+    want = (lambda net: net if net in fetched else None) if fetched is not None else (lambda net: None)
+    store = state.store
+    for net_id, view in _networks(state):
+        with apply_lock:
+            value = view.store.get_setting("active_node_id")
+            node = store.get_node(int(value)) if value else None
+            if node is not None and node.subscription_id == sub.id and node.network_id != want(net_id):
+                match = _variant(store, sub.id, want(net_id), node)
+                if match is not None:
+                    result = apply_node(match, view.settings, view.supervisor, view.net,
+                                        store=view.store, xray_bin=view.xray_bin)
+                    if result is not None and not getattr(result, "ok", True):
+                        log.warning("subs: network %s could not move to its copy of %s: %s",
+                                    net_id, node.name, getattr(result, "error", ""))
+            order = priority.get_order(view.store)
+            moved = []
+            for nid in order:
+                n = store.get_node(nid)
+                if n is not None and n.subscription_id == sub.id and n.network_id != want(net_id):
+                    match = _variant(store, sub.id, want(net_id), n)
+                    nid = match.id if match is not None else nid
+                moved.append(nid)
+            if moved != order:
+                priority.set_order(view.store, list(dict.fromkeys(moved)))
+    keep = (lambda n: n.network_id in fetched) if fetched is not None else (lambda n: n.network_id is None)
+    in_use = set(_actives(state).values())
+    for n in store.list_nodes_for_sub(sub.id):
+        if keep(n):
+            continue
+        if n.id in in_use:
+            store.mark_stale(n.id, True)
+        else:
+            store.delete_node(n.id)
+
+
+def _variant(store, sub_id: int, network_id: int | None, node):
+    for cand in store.list_nodes_for_sub(sub_id, network_id):
+        if not cand.stale and (cand.name, cand.address, cand.port) == (node.name, node.address, node.port):
+            return cand
+    return None
 
 
 def _short(exc: Exception, limit: int = 120) -> str:

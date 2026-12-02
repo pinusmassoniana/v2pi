@@ -486,7 +486,9 @@ def export_state(store) -> dict:
             f"SELECT key,value FROM network_settings WHERE network_id=1 AND key IN ({marks})",
             (*_SETTINGS_KEYS, *_SETTINGS_KEYS)).fetchall()
         settings = {row["key"]: row["value"] for row in setting_rows}
-        nodes = [_node_dict(node) for node in store.list_nodes()]
+        # ponytail: schema 3 has no networks — the shared rows only, until the backup carries them
+        nodes = [{k: v for k, v in _node_dict(node).items() if k != "network_id"}
+                 for node in store.list_nodes() if node.network_id is None]
         subscriptions = [
             {"id": sub.id, "name": sub.name, "url": sub.url, "injection": sub.injection,
              "interval_sec": sub.interval_sec, "enabled": sub.enabled,

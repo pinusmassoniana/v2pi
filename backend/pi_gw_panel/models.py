@@ -67,6 +67,7 @@ class Node:
     stale: bool = False
     tuning_profile_id: int | None = None
     position: int = 0           # order within its subscription (set on reconcile)
+    network_id: int | None = None   # the one network a per-network feed fetched it for; None = any
 
     def __post_init__(self) -> None:
         self.normalize()
@@ -135,6 +136,7 @@ class Subscription:
     down_bytes: int | None = None
     total_bytes: int | None = None
     expire_at: int | None = None          # epoch seconds; 0/None = no expiry
+    per_network: bool = False             # fetch separately for each network (own HWID, node list)
     # What the last refresh DROPPED, per protocol ({"trojan": 3, "invalid": 1}): the panel is
     # VLESS-only, so a mixed feed silently yields fewer nodes than it lists without this.
     last_skipped: dict = field(default_factory=dict)

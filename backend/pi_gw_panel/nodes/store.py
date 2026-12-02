@@ -129,7 +129,7 @@ _NODE_COLS = ("name", "address", "port", "uuid", "protocol", "password", "method
               "transport", "sni",
               "public_key", "short_id", "fingerprint", "flow",
               "network", "security", "path", "host", "mode", "alpn", "note",
-              "subscription_id", "stale", "tuning_profile_id", "position")
+              "subscription_id", "stale", "tuning_profile_id", "position", "network_id")
 
 # Scalar profile columns (attr name == column name). `noises` is stored separately as JSON.
 _PROFILE_COLS = ("name", "fingerprint", "frag_enabled", "frag_packets", "frag_length",
@@ -159,6 +159,7 @@ def _row_to_node(row: sqlite3.Row) -> Node:
         host=row["host"], mode=row["mode"], alpn=row["alpn"], note=row["note"],
         subscription_id=row["subscription_id"], stale=bool(row["stale"]),
         tuning_profile_id=row["tuning_profile_id"], position=row["position"],
+        network_id=row["network_id"],
     )
 
 
@@ -173,6 +174,7 @@ def _row_to_sub(row: sqlite3.Row) -> Subscription:
         up_bytes=row["up_bytes"], down_bytes=row["down_bytes"],
         total_bytes=row["total_bytes"], expire_at=row["expire_at"],
         last_skipped=_safe_json(row, "last_skipped", dict, dict),
+        per_network=bool(row["per_network"]),
     )
 
 
@@ -249,7 +251,8 @@ class NodeStore:
         return _row_to_node(row) if row else None
 
     def get_node_by_identity(self, sub_id: int | None, address: str, port: int, uuid: str,
-                             path: str = "", sni: str = "", short_id: str = "") -> Node | None:
+                             path: str = "", sni: str = "", short_id: str = "",
+                             network_id: int | None = None) -> Node | None:
         # Scoped to the owning subscription so two subscriptions with the same server each
         # keep their own copy instead of fighting over one row. `IS` matches NULL too, so a
         # sub-refresh scoped to a real sub_id can never steal a manual (NULL) or other-sub node.
@@ -257,19 +260,46 @@ class NodeStore:
         # exit configs on one IP:port (differing only by SNI/shortId) keeps them as distinct nodes.
         row = self._conn.execute(
             "SELECT * FROM nodes WHERE subscription_id IS ? AND address = ? AND port = ? "
-            "AND uuid = ? AND path = ? AND sni = ? AND short_id = ?",
-            (sub_id, address, port, uuid, path, sni, short_id)).fetchone()
+            "AND uuid = ? AND path = ? AND sni = ? AND short_id = ? AND network_id IS ?",
+            (sub_id, address, port, uuid, path, sni, short_id, network_id)).fetchone()
         return _row_to_node(row) if row else None
 
     def list_nodes(self) -> list[Node]:
         rows = self._conn.execute("SELECT * FROM nodes ORDER BY position, id").fetchall()
         return [_row_to_node(r) for r in rows]
 
-    def list_nodes_for_sub(self, sub_id: int) -> list[Node]:
-        rows = self._conn.execute(
-            "SELECT * FROM nodes WHERE subscription_id = ? ORDER BY position, id",
-            (sub_id,)).fetchall()
+    def list_nodes_for_sub(self, sub_id: int, network_id: "int | None | object" = ...) -> list[Node]:
+        """The subscription's nodes; with `network_id`, only that network's copies (None = the
+        shared rows a per-network feed is not fetching)."""
+        if network_id is ...:
+            rows = self._conn.execute(
+                "SELECT * FROM nodes WHERE subscription_id = ? ORDER BY position, id",
+                (sub_id,)).fetchall()
+        else:
+            rows = self._conn.execute(
+                "SELECT * FROM nodes WHERE subscription_id = ? AND network_id IS ? "
+                "ORDER BY position, id", (sub_id, network_id)).fetchall()
         return [_row_to_node(r) for r in rows]
+
+    def get_sub_networks(self, sub_id: int) -> dict[int, dict]:
+        """{net_id: {enabled, injection, fetch_via}} for a per-network subscription's rows."""
+        rows = self._conn.execute(
+            "SELECT network_id, enabled, injection_json, fetch_via FROM subscription_networks "
+            "WHERE sub_id = ?", (sub_id,)).fetchall()
+        return {r["network_id"]: {"enabled": bool(r["enabled"]),
+                                  "injection": json.loads(r["injection_json"]) if r["injection_json"] else None,
+                                  "fetch_via": r["fetch_via"]} for r in rows}
+
+    def set_sub_network(self, sub_id: int, net_id: int, *, enabled: bool,
+                        injection: dict | None, fetch_via: str) -> None:
+        self._conn.execute(
+            "INSERT INTO subscription_networks(sub_id, network_id, enabled, injection_json, fetch_via) "
+            "VALUES(?, ?, ?, ?, ?) ON CONFLICT(sub_id, network_id) DO UPDATE SET "
+            "enabled = excluded.enabled, injection_json = excluded.injection_json, "
+            "fetch_via = excluded.fetch_via",
+            (sub_id, net_id, int(enabled), json.dumps(injection) if injection is not None else None,
+             fetch_via))
+        self._conn.commit()
 
     def node_counts_by_sub(self) -> dict[int, int]:
         """{subscription_id: node count} in one query (avoids an N+1 in the subs list)."""
@@ -374,6 +404,7 @@ class NodeStore:
                     "DELETE FROM traffic_minutes WHERE network_id = ?",
                     "DELETE FROM nodes WHERE network_id = ?",
                     "DELETE FROM conn_events WHERE network_id = ?",
+                    "DELETE FROM subscription_networks WHERE network_id = ?",
                     "DELETE FROM network_settings WHERE network_id = ?",
                     "DELETE FROM network_access WHERE src = ?",
                     "DELETE FROM networks WHERE id = ?"):
@@ -551,9 +582,9 @@ class NodeStore:
     def add_subscription(self, sub: Subscription) -> int:
         cur = self._conn.execute(
             "INSERT INTO subscriptions(name, url, injection_json, interval_sec, enabled, "
-            "default_profile_id) VALUES(?, ?, ?, ?, ?, ?)",
+            "default_profile_id, per_network) VALUES(?, ?, ?, ?, ?, ?, ?)",
             (sub.name, sub.url, json.dumps(sub.injection), sub.interval_sec,
-             int(sub.enabled), sub.default_profile_id))
+             int(sub.enabled), sub.default_profile_id, int(sub.per_network)))
         self._conn.commit()
         return int(cur.lastrowid)
 
@@ -570,11 +601,12 @@ class NodeStore:
         self._conn.execute(
             "UPDATE subscriptions SET name=?, url=?, injection_json=?, interval_sec=?, "
             "enabled=?, default_profile_id=?, last_fetched=?, last_status=?, last_path=?, "
-            "last_error=?, up_bytes=?, down_bytes=?, total_bytes=?, expire_at=? WHERE id=?",
+            "last_error=?, up_bytes=?, down_bytes=?, total_bytes=?, expire_at=?, per_network=? "
+            "WHERE id=?",
             (sub.name, sub.url, json.dumps(sub.injection), sub.interval_sec,
              int(sub.enabled), sub.default_profile_id, sub.last_fetched, sub.last_status,
              sub.last_path, sub.last_error, sub.up_bytes, sub.down_bytes, sub.total_bytes,
-             sub.expire_at, sub.id))
+             sub.expire_at, int(sub.per_network), sub.id))
         self._conn.commit()
 
     def update_subscription_refresh(self, sub: Subscription, *, success: bool) -> None:

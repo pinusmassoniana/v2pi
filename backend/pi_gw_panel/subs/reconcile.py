@@ -67,7 +67,7 @@ def _shrink_fingerprint(parsed: list[Node]) -> str:
 
 def reconcile(store: NodeStore, sub_id: int, parsed: list[Node],
               active_node_id: "int | Iterable[int] | None",
-              default_profile_id: int | None = None) -> dict:
+              default_profile_id: int | None = None, network_id: int | None = None) -> dict:
     """Merge parsed nodes into the store under sub_id, matching by node identity
     (address, port, uuid, path, sni, short_id):
     update changed, add new, remove vanished — EXCEPT the active node is never removed
@@ -101,7 +101,9 @@ def reconcile(store: NodeStore, sub_id: int, parsed: list[Node],
     active_downgrade: tuple[str, str] | None = None
     try:
         with store.transaction():
-            existing = store.list_nodes_for_sub(sub_id)
+            # A per-network feed merges into that network's copies only; the shared feed into
+            # the shared rows (network_id NULL). Neither touches the other's rows.
+            existing = store.list_nodes_for_sub(sub_id, network_id)
             anomalous_shrink = bool(parsed) and len(existing) > 0 and len(parsed) < len(existing) * 0.5
             shrink_key = f"subscription_shrink:{sub_id}"
             fingerprint = _shrink_fingerprint(parsed) if anomalous_shrink else ""
@@ -116,10 +118,11 @@ def reconcile(store: NodeStore, sub_id: int, parsed: list[Node],
             seen_ids: set[int] = set()
             for pos, p in enumerate(parsed):
                 key = _identity(p)
-                cur = store.get_node_by_identity(sub_id, *key)
+                cur = store.get_node_by_identity(sub_id, *key, network_id=network_id)
                 if cur is None and not anomalous_shrink:
                     cur = rotated.get(_rotation_key(p))
                 p.subscription_id = sub_id
+                p.network_id = network_id
                 p.stale = False
                 p.position = pos
                 if cur is None:
@@ -180,7 +183,7 @@ def reconcile(store: NodeStore, sub_id: int, parsed: list[Node],
                     skipped_deletes)
     active_replacement = None
     if active_vanished:
-        fresh = [n for n in store.list_nodes_for_sub(sub_id) if not n.stale]
+        fresh = [n for n in store.list_nodes_for_sub(sub_id, network_id) if not n.stale]
         if len(fresh) == 1:                       # single-server sub that rotated its identity
             active_replacement = fresh[0].id
     return {"added": added, "updated": updated, "removed": removed,

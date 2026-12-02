@@ -184,6 +184,7 @@ class NodeOut(BaseModel):
     subscription_id: int | None = None
     stale: bool = False
     tuning_profile_id: int | None = None
+    network_id: int | None = None   # a per-network feed's copy for that network; None = any
 
 
 class NetworkBriefOut(BaseModel):
@@ -238,8 +239,26 @@ class SubscriptionIn(NonNullPatch):
     default_profile_id: int | None = None
 
 
+class SubNetworkIn(StrictIn):
+    network_id: int
+    enabled: bool = True
+    injection: dict | None = Field(default=None, max_length=64)   # None = the subscription's
+    fetch_via: Literal["own", "direct"] = "own"
+
+
+class SubNetworkOut(BaseModel):
+    network_id: int
+    enabled: bool
+    injection: dict | None
+    fetch_via: str
+    node_count: int
+    last_error: str
+
+
 class SubscriptionPatch(NonNullPatch):
     nullable_fields = frozenset({"default_profile_id"})
+    per_network: bool | None = None
+    networks: list[SubNetworkIn] | None = None
     name: str | None = Field(default=None, min_length=1, max_length=_MAX_FIELD)
     url: str | None = Field(default=None, min_length=1, max_length=_MAX_URL)
     interval_sec: int | None = None
@@ -268,6 +287,8 @@ class SubscriptionOut(BaseModel):
     # A6: per-protocol count of what the last refresh dropped, e.g. {"trojan": 3}. Keys come
     # from a fixed vocabulary (subs/parsers.SKIP_LABELS), never straight from the feed.
     last_skipped: dict[str, int] = Field(default_factory=dict)
+    per_network: bool = False
+    networks: list[SubNetworkOut] = Field(default_factory=list)
 
 
 class SubscriptionRefreshOut(BaseModel):
