@@ -702,7 +702,10 @@ def _migration_22(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE conn_events ADD COLUMN network_id INTEGER")  # NULL = gateway-wide
 
     row = conn.execute("SELECT value FROM settings WHERE key='segment_iface'").fetchone()
-    iface = (row["value"] if row else "") or "eth0.2"
+    # No stored row means the interface comes from the environment, which a migration cannot
+    # see: leave it unset rather than guess (vlan_id is UNIQUE). The network layer resolves an
+    # empty iface on network 1 from the loaded Settings.
+    iface = row["value"] if row else ""
     head, dot, tail = iface.rpartition(".")
     vlan_id = int(tail) if dot and head and tail.isdigit() else None
     conn.execute(
@@ -722,9 +725,21 @@ def _write_pre_v3_copy(conn: sqlite3.Connection) -> None:
     if not path:
         return  # :memory: — nothing to restore from
     copy = os.path.join(os.path.dirname(path), "pi_gw_panel.pre-v3.sqlite")
-    if not os.path.exists(copy):
-        conn.execute("VACUUM INTO ?", (copy,))
-        _secure_path(copy, 0o600, kind="database")
+    if os.path.exists(copy):
+        return
+    # Written under a temporary name and renamed: a power cut mid-copy must not leave a
+    # truncated file that a later boot mistakes for the finished snapshot.
+    tmp = copy + ".tmp"
+    if os.path.exists(tmp):
+        os.remove(tmp)
+    conn.execute("VACUUM INTO ?", (tmp,))
+    _secure_path(tmp, 0o600, kind="database")
+    fd = os.open(tmp, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    os.replace(tmp, copy)
 
 
 # (version, fn) ascending; each runs once when user_version < version.

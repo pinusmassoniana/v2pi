@@ -313,3 +313,22 @@ def test_traffic_and_routing_get_network_1(tmp_path, monkeypatch):
     migrate(conn)
     assert tuple(conn.execute("SELECT network_id, ts_min, up_bytes, down_bytes FROM traffic_minutes").fetchone()) == (1, 10, 1, 2)
     assert conn.execute("SELECT network_id FROM routing_rules").fetchone()[0] == 1
+
+
+def test_migration_without_iface_row_leaves_iface_unset(tmp_path, monkeypatch):
+    # The interface may come from the environment only; the migration cannot see it, so it must
+    # not record a guessed one (vlan_id is UNIQUE and would block the real VLAN).
+    conn = _db_at_21(tmp_path / "m.sqlite", monkeypatch)
+    conn.execute("DELETE FROM settings WHERE key='segment_iface'")
+    migrate(conn)
+    net = conn.execute("SELECT * FROM networks WHERE id=1").fetchone()
+    assert net["iface"] == "" and net["vlan_id"] is None
+
+
+def test_pre_v3_copy_replaces_a_leftover_partial_copy(tmp_path, monkeypatch):
+    conn = _db_at_21(tmp_path / "pi_gw_panel.sqlite", monkeypatch)
+    (tmp_path / "pi_gw_panel.pre-v3.sqlite.tmp").write_bytes(b"truncated")
+    migrate(conn)
+    assert not (tmp_path / "pi_gw_panel.pre-v3.sqlite.tmp").exists()
+    copy = tmp_path / "pi_gw_panel.pre-v3.sqlite"
+    assert sqlite3.connect(copy).execute("PRAGMA user_version").fetchone()[0] == 21
