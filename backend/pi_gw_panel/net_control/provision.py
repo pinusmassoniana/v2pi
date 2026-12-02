@@ -4176,6 +4176,7 @@ def host_provision(state) -> NetResult:
     path that can change that answer, so the handover is attempted here, after the pass and whatever
     it managed to settle (see `_hand_back_from_emergency_deny`).
     """
+    state = getattr(state, "root", None) or state     # always the whole gateway, from network 1
     store = state.store
     if not _is_linux_backend(state.net):
         return _set_result(state, NetResult(ok=True))

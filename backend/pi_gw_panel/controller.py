@@ -935,6 +935,19 @@ def _settle_preflight_candidate(state, after: str) -> None:
                      "%s", after, why)
 
 
+def _other_networks(state) -> list:
+    ids = getattr(state, "network_ids", lambda: [1])()
+    return [state.network(n) for n in ids if n != 1]
+
+
+def _clear_active_pointers(state) -> None:
+    """A restore replaces every node, so no network may keep pointing at one."""
+    for store in [state.store] + [v.store for v in _other_networks(state)]:
+        for key in ("active_node_id", "prev_active_node_id", "pending_active_node_id",
+                    "active_since"):
+            store.set_setting(key, "")
+
+
 def restore_backup(state, document) -> RestoreResult:
     """Restore validated intent and leave runtime explicitly disconnected + enforced.
 
@@ -1069,6 +1082,8 @@ def restore_backup(state, document) -> RestoreResult:
         # and cannot be made otherwise, which is why the record it tries to settle is UNARMED: what a
         # silent no-op leaves behind is an interface the enforcement keeps covering, and nothing
         # `resume_pending_provision_undo` may remove.
+        for view in _other_networks(state):   # every network's node is about to be replaced
+            view.supervisor.stop()
         state.supervisor.stop()
         if state.supervisor.status().get("running"):
             if preflight:
@@ -1107,10 +1122,7 @@ def restore_backup(state, document) -> RestoreResult:
         try:
             with state.store.transaction():
                 summary = backup_mod.import_state(state.store, validated)
-                state.store.set_setting("active_node_id", "")
-                state.store.set_setting("prev_active_node_id", "")
-                state.store.set_setting("pending_active_node_id", "")
-                state.store.set_setting("active_since", "")
+                _clear_active_pointers(state)
                 provisioned = provision.host_provision(state)
                 # Read back before anything can roll it away: this is what the pass actually put
                 # on the host, including a v6 prefix only it could resolve.
@@ -1128,10 +1140,7 @@ def restore_backup(state, document) -> RestoreResult:
             # persisted state and re-assert the previous host/guard intent before returning 502.
             recovery: list[str] = []
             with state.store.transaction():
-                state.store.set_setting("active_node_id", "")
-                state.store.set_setting("prev_active_node_id", "")
-                state.store.set_setting("pending_active_node_id", "")
-                state.store.set_setting("active_since", "")
+                _clear_active_pointers(state)
             try:
                 previous_host = provision.host_provision(state)
                 if getattr(previous_host, "ok", True) is False:

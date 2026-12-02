@@ -654,8 +654,9 @@ class NodeStore:
             # BEFORE the insert: read it after and a far-future event is its own anchor, which
             # is exactly the clock step this guard exists to survive.
             newest = self._conn.execute("SELECT MAX(ts) AS m FROM conn_events").fetchone()["m"]
-            self._conn.execute("INSERT INTO conn_events(ts, kind, detail) VALUES(?, ?, ?)",
-                               (int(ts), kind[:64], (detail or "")[:512]))
+            self._conn.execute(
+                "INSERT INTO conn_events(ts, kind, detail, network_id) VALUES(?, ?, ?, ?)",
+                (int(ts), kind[:64], (detail or "")[:512], self.net_id))
             # Anchored to the newest stored event, like the traffic tables: one far-future
             # timestamp (a clock step) must not delete the whole history.
             anchor = int(ts) if newest is None else min(int(ts), int(newest))
@@ -667,8 +668,10 @@ class NodeStore:
 
     def list_events(self, *, since: int = 0, kind: str = "", limit: int = 200) -> list[dict]:
         """Newest LAST, the order the panel has always shown them in."""
-        sql = "SELECT ts, kind, detail FROM conn_events WHERE ts >= ?"
-        params: list = [int(since)]
+        # This network's events plus gateway-wide ones (NULL: written before networks existed).
+        sql = ("SELECT ts, kind, detail FROM conn_events WHERE ts >= ? "
+               "AND (network_id = ? OR network_id IS NULL)")
+        params: list = [int(since), self.net_id]
         if kind:
             sql += " AND kind = ?"
             params.append(kind)
@@ -679,8 +682,9 @@ class NodeStore:
 
     def count_events(self, kind: str, since: int) -> int:
         row = self._conn.execute(
-            "SELECT COUNT(*) AS n FROM conn_events WHERE kind = ? AND ts >= ?",
-            (kind, int(since))).fetchone()
+            "SELECT COUNT(*) AS n FROM conn_events WHERE kind = ? AND ts >= ? "
+            "AND (network_id = ? OR network_id IS NULL)",
+            (kind, int(since), self.net_id)).fetchone()
         return int(row["n"] if row else 0)
 
     # --- per-device traffic (B1) ---

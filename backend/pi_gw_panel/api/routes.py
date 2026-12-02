@@ -32,6 +32,7 @@ from pi_gw_panel.api.schemas import (
     FailoverOrderIn, FailoverOut, check_credential,
 )
 from pi_gw_panel.api.deps import get_state, require_auth, require_csrf
+from pi_gw_panel.state import root_of
 from pi_gw_panel.auth.auth import (
     SESSION_AUTHED, SESSION_CSRF, SESSION_EPOCH, SESSION_LASTSEEN, new_csrf_token)
 from pi_gw_panel.auth import service as auth_service
@@ -1754,11 +1755,29 @@ def put_settings(body: SettingsIn, request: Request,
     with apply_lock, state.store.transaction():
         for k, v in data.items():
             state.store.set_setting(k, ("1" if v else "0") if isinstance(v, bool) else str(v))
-        if _SETTINGS_CONFIG_KEYS & data.keys():   # config-affecting toggle → re-apply live
+        if _STATS_KEYS & data.keys():   # gateway-wide: every network's xray carries it
+            for view in _all_networks(state):
+                _reapply_or_502(view)
+        elif _SETTINGS_CONFIG_KEYS & data.keys():   # config-affecting toggle → re-apply live
             _reapply_or_502(state)
-    if "stats_api_port" in data and state.stats_client is not None:
-        state.stats_client.reconfigure(f"127.0.0.1:{data['stats_api_port']}")
+    if "stats_api_port" in data:
+        _restats(state, int(data["stats_api_port"]))
     return _settings_out(state)
+
+
+_STATS_KEYS = {"stats_enabled", "stats_api_port"}
+
+
+def _all_networks(state):
+    root = root_of(state)
+    return [root.network(n) for n in root.network_ids()]
+
+
+def _restats(state, port: int) -> None:
+    for view in _all_networks(state):
+        if view.stats_client is not None:
+            view.stats_client.reconfigure(
+                f"127.0.0.1:{port + getattr(view.settings, 'stats_port_offset', 0)}")
 
 
 @router.post("/settings/reset", response_model=SettingsOut)
@@ -1769,10 +1788,9 @@ def reset_settings(request: Request,
     with apply_lock, state.store.transaction():
         for k in _SETTINGS_RESET_KEYS:
             state.store.set_setting(k, SETTINGS_DEFAULTS[k])
-        _reapply_or_502(state)
-    if state.stats_client is not None:
-        state.stats_client.reconfigure(
-            f"127.0.0.1:{int(SETTINGS_DEFAULTS['stats_api_port'])}")
+        for view in _all_networks(state):   # the reset covers the gateway-wide stats keys
+            _reapply_or_502(view)
+    _restats(state, int(SETTINGS_DEFAULTS["stats_api_port"]))
     return _settings_out(state)
 
 

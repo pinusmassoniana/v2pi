@@ -245,6 +245,13 @@ class LivenessLoop:
             aid = int(av) if av else None
             if aid is None or not st.supervisor.status().get("running"):
                 return
+            # Nodes are shared: when a lower-id network has the same node active, its loop owns
+            # the probe — probing it twice would double-count fail_count on one bad cycle.
+            if getattr(store, "net_id", 1) > 1 and any(
+                    st.network(n).store.get_setting("active_node_id") == av
+                    and st.network(n).supervisor.status().get("running")
+                    for n in st.network_ids() if n < store.net_id):
+                return
             node = store.get_node(aid)
             if node is None:
                 return

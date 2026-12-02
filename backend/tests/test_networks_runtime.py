@@ -131,3 +131,35 @@ def test_app_boot_reapplies_and_watches_every_network(state2, settings):
     with TestClient(create_app(settings, state=state2)):
         assert v2.supervisor.is_running()
     assert not v2.supervisor.is_running()
+
+
+def test_shared_active_node_probed_once(state2):
+    from pi_gw_panel.health.liveness import LivenessLoop
+    v2 = state2.network(2)
+    nid = _add_node(state2.store)
+    calls = []
+
+    def probe(node, *a, **k):
+        calls.append(node.id)
+        return True, 50, "1.1.1.1", ""
+    for st in (state2, v2):
+        st.store.set_setting("active_node_id", str(nid))
+        st.supervisor.start()
+    LivenessLoop(v2, real_through=probe)._probe_active()
+    assert calls == []  # network 1 has the same node active — its loop owns the probe
+    LivenessLoop(state2, real_through=probe)._probe_active()
+    assert calls == [nid]
+
+
+def test_restore_clears_every_networks_active_node(state2):
+    from pi_gw_panel import backup as backup_mod
+    from pi_gw_panel.controller import restore_backup
+    v2 = state2.network(2)
+    nid = _add_node(state2.store)
+    document = backup_mod.export_state(state2.store)
+    v2.store.set_setting("active_node_id", str(nid))
+    v2.supervisor.start()
+    res = restore_backup(state2, document)
+    assert res.ok, res
+    assert v2.store.get_setting("active_node_id") in (None, "")
+    assert not v2.supervisor.is_running()

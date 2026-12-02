@@ -32,12 +32,17 @@ class AppState:
     # Client networks other than 1, each an AppState view: its own settings (ports/paths),
     # scoped store and xray runtime; `net`, `dnsmasq` and `pd_client` are shared objects.
     views: dict = field(default_factory=dict)
+    root: "AppState | None" = field(default=None, compare=False, repr=False)  # network 1's state
 
     def network(self, net_id: int) -> "AppState":
-        """The state as seen by client network `net_id` (network 1 is this object)."""
+        """The state as seen by client network `net_id` (network 1 is the root state)."""
+        if self.root is not None:
+            return self.root.network(net_id)
         return self if net_id == 1 else self.views[net_id]
 
     def network_ids(self) -> list[int]:
+        if self.root is not None:
+            return self.root.network_ids()
         return [1, *sorted(self.views)]
 
     def close(self) -> None:
@@ -64,6 +69,11 @@ class AppState:
                 close()
             except Exception:
                 logger.warning("failed to close %s", name, exc_info=True)
+
+
+def root_of(state: AppState) -> AppState:
+    """Network 1's state for any network's view (gateway-wide work runs there)."""
+    return getattr(state, "root", None) or state
 
 
 def build_state(settings: Settings, net: object | None = None) -> AppState:
@@ -190,7 +200,7 @@ def build_network_view(state: AppState, net_id: int) -> AppState:
     settings = net_settings(state.settings, net_id)
     settings.ensure_dirs()
     store = state.store.scoped(net_id)
-    view = replace(state, settings=settings, store=store, views={},
+    view = replace(state, settings=settings, store=store, views={}, root=state,
                    **_build_runtime(settings, store, state.net))
     from pi_gw_panel.api.routes import rw_start_guard
     view.supervisor.set_start_guard(lambda: rw_start_guard(view))

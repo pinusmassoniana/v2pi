@@ -1,3 +1,4 @@
+import re
 import time
 import anyio.to_thread
 from fastapi import Request, HTTPException, Header
@@ -7,8 +8,29 @@ from pi_gw_panel.auth.auth import (
 from pi_gw_panel.auth.tokens import SCOPE_MONITOR, SCOPE_READWRITE, hash_token
 
 
+# Routes whose `?network=<id>` picks the client network they act on (suffix of the route path).
+# Everything else is gateway-wide and refuses the parameter rather than silently ignoring it.
+_NETWORK_SCOPED = re.compile(
+    r"/api/(nodes/\{node_id\}/(apply|disconnect)|xray/(start|stop)|rollback|connect-best"
+    r"|routing(/.*)?|failover(/.*)?|settings(/reset)?|profiles/default"
+    r"|profiles/\{profile_id\}/apply-active|traffic/.*|events|logs|diagnostics|status)")
+
+
 def get_state(request: Request) -> AppState:
-    return request.app.state.app_state
+    """The app state, or with `?network=<id>` that client network's view of it."""
+    state = request.app.state.app_state
+    raw = request.query_params.get("network")
+    if raw is None:
+        return state
+    if not raw.isdigit():
+        raise HTTPException(status_code=422, detail="network must be a network id")
+    route = request.scope.get("route")
+    if not _NETWORK_SCOPED.fullmatch(getattr(route, "path", "")):
+        raise HTTPException(status_code=400, detail="this endpoint is not network-scoped")
+    try:
+        return state.network(int(raw))
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"no network {raw}") from None
 
 
 def session_invalid_reason(session, store, *, touch: bool = True) -> str | None:
