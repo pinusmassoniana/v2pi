@@ -81,14 +81,10 @@ def refresh(state, sub: Subscription) -> dict:
                 current = latest
                 if current.url != fetched_url or current.injection != fetched_injection:
                     raise RuntimeError("subscription changed during fetch; refresh again")
-                active = state.store.get_setting("active_node_id")
-                try:
-                    active_id = int(active) if active else None
-                except (TypeError, ValueError):
-                    active_id = None
-                old_active = state.store.get_node(active_id) if active_id is not None else None
-                counts = reconcile(
-                    state.store, current.id, parsed, active_id, current.default_profile_id)
+                actives = _actives(state)
+                old_actives = {net: state.store.get_node(aid) for net, aid in actives.items()}
+                counts = reconcile(state.store, current.id, parsed, set(actives.values()),
+                                   current.default_profile_id)
             # Reconcile already refused to write the weakened row, so there is nothing to
             # restore and no window in which the downgrade was visible. All that is left is to
             # fail the refresh loudly so the subscription goes red instead of looking healthy.
@@ -97,10 +93,11 @@ def refresh(state, sub: Subscription) -> dict:
                 raise FeedDowngradeRefused(
                     "refusing the feed's security downgrade of the active node "
                     f"({stored} -> {offered}); the stored node was left unchanged", counts)
-            applied = _restart_active(state, active_id, counts, old_active)
+            applied = _restart_networks(state, actives, counts, old_actives)
             if applied is not None and not getattr(applied, "ok", True):
-                if old_active is not None and old_active.subscription_id == current.id:
-                    state.store.update_node(old_active)
+                for old_active in old_actives.values():
+                    if old_active is not None and old_active.subscription_id == current.id:
+                        state.store.update_node(old_active)
                 raise RuntimeError(getattr(applied, "error", "active node re-apply failed"))
             _apply_userinfo(current, headers)
             note = f" (capped at {MAX_NODES})" if capped else ""
@@ -117,7 +114,8 @@ def refresh(state, sub: Subscription) -> dict:
             current.last_error = None
             current.last_fetched = _now_iso()
             success = True
-            result = {**counts, "ok": True, "status": current.last_status, "error": None,
+            public = {k: v for k, v in counts.items() if not k.endswith("_ids")}
+            result = {**public, "ok": True, "status": current.last_status, "error": None,
                       "path": path, "capped": capped, "skipped": dropped}
         except Exception as exc:
             current.last_path = path
@@ -199,6 +197,55 @@ def _auto_switch_allowed(state, active_id, replacement_id) -> bool:
     return True
 
 
+def _networks(state) -> list:
+    """(net_id, state) for every client network; a bare state is network 1 alone."""
+    root = getattr(state, "root", None) or state
+    ids = getattr(root, "network_ids", lambda: [1])()
+    return [(n, root if n == 1 else root.network(n)) for n in ids]
+
+
+def _actives(state) -> dict[int, int]:
+    """{net_id: active node id} for every network that has one."""
+    out = {}
+    for net_id, view in _networks(state):
+        try:
+            value = view.store.get_setting("active_node_id")
+            if value:
+                out[net_id] = int(value)
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+def _active_elsewhere(state, node_id: int) -> bool:
+    """Is `node_id` still another network's active node (so it must not be deleted)?"""
+    own = getattr(state.store, "net_id", 1)
+    return any(aid == node_id for net, aid in _actives(state).items() if net != own)
+
+
+def _restart_networks(state, actives: dict[int, int], counts: dict, old_actives: dict):
+    """`_restart_active` in each network whose active node this refresh changed or retired.
+    The first failure is returned (and stops the rest, which keep their running tunnel)."""
+    changed = counts.get("active_changed_ids")
+    vanished = counts.get("active_vanished_ids")
+    result = None
+    for net_id, view in _networks(state):
+        aid = actives.get(net_id)
+        if aid is None:
+            continue
+        per_net = {
+            "active_changed": (aid in changed) if changed is not None
+            else counts.get("active_changed"),
+            "active_replacement": (counts.get("active_replacement")
+                                   if vanished is None or aid in vanished else None),
+        }
+        applied = _restart_active(view, aid, per_net, old_actives.get(net_id))
+        if applied is not None and not getattr(applied, "ok", True):
+            return applied
+        result = applied if result is None else result
+    return result
+
+
 def _restart_active(state, active_id, counts, old_active=None):
     """Apply the refreshed active config and return its checked ApplyResult, if any.
 
@@ -229,7 +276,8 @@ def _restart_active(state, active_id, counts, old_active=None):
             if node is not None:
                 result = apply_node(node, state.settings, state.supervisor, state.net,
                                     store=state.store, xray_bin=state.xray_bin)
-                if (result is None or getattr(result, "ok", True)) and active_id is not None:
+                if ((result is None or getattr(result, "ok", True)) and active_id is not None
+                        and not _active_elsewhere(state, active_id)):
                     state.store.delete_node(active_id)
                 return result
         if counts.get("active_changed") and active_id is not None:

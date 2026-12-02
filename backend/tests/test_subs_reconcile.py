@@ -23,7 +23,8 @@ def test_reconcile_add_update_remove(settings):
     parsed = [Node(id=None, name="A2", address="1.1.1.1", port=443, uuid="ua"),
               Node(id=None, name="C", address="3.3.3.3", port=443, uuid="uc")]
     counts = reconcile(s, sid, parsed, active_node_id=None)
-    assert counts == {"added": 1, "updated": 1, "removed": 1, "active_changed": False,
+    assert {k: v for k, v in counts.items() if not k.endswith("_ids")} == {
+        "added": 1, "updated": 1, "removed": 1, "active_changed": False,
                       "active_replacement": None, "skipped_deletes": 0, "active_downgrade": None}
     names = {n.address: n.name for n in s.list_nodes_for_sub(sid)}
     assert names == {"1.1.1.1": "A2", "3.3.3.3": "C"}  # B removed
