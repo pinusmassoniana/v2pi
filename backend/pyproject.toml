@@ -1,6 +1,6 @@
 [project]
 name = "pi-gw-panel"
-version = "3.3.7"
+version = "3.3.8"
 requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.115",

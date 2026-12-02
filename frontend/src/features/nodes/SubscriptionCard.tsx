@@ -10,6 +10,7 @@ import { Chip } from "../../components/data/Chip";
 import { Button } from "../../components/ui/Button";
 import { notifyError, notifyOk } from "../../components/ui/Toaster";
 import { cn } from "../../lib/cn";
+import { SubNetworks } from "./SubNetworks";
 import { deleteSubMessage, intervalText, quotaFraction, quotaText, refreshOneMessage, skippedText, skippedTotal } from "./subForm";
 
 export interface SubscriptionCardProps {
@@ -145,6 +146,8 @@ export const SubscriptionCard = memo(function SubscriptionCard({ sub, onEdit }: 
           <p className="text-caption text-t3">{sub.last_fetched ? <>fetched <Ago at={sub.last_fetched} /></> : "never fetched"}</p>
         </div>
       </div>
+
+      <SubNetworks sub={sub} />
 
       <div className="flex flex-wrap items-center gap-1.5 border-t border-line pt-2.5">
         <Button size="sm" disabled={refreshing} onClick={() => refresh.mutate()}>

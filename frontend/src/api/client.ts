@@ -161,6 +161,9 @@ export interface TrafficFrame {
   lifetime?: { up: number; down: number };  // durable data-used total, survives xray restart (F)
   session?: { up: number; down: number };   // data used since the last (re)connect (NF4)
   active: { node_id: number; real_ok: boolean | null; stale: boolean; latency_ms: number | null; egress_ip: string | null; egress_ip6: string | null; egress_cc: string | null; egress_cc6: string | null; checked_at: string | null; lat_history: number[] } | null;
+  /** Every client network's own frame, keyed by id ("1" repeats the top level), and their summed totals. */
+  networks?: Record<string, Omit<TrafficFrame, "networks" | "gateway_totals">>;
+  gateway_totals?: { up: number; down: number };
 }
 export type TrafficMessage = TrafficFrame | { disabled: true } | { error: string };
 // long-window history seed: each sample is [ts_ms, up_bps, down_bps]

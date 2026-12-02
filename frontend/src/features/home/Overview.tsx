@@ -6,6 +6,7 @@ import { NETWORK_POLL_MS, SLOW_POLL_MS } from "../../api/cadence";
 import { activeNodeLabel } from "./derive";
 import { Alerts } from "./overview/Alerts";
 import { ConnectionCard } from "./overview/ConnectionCard";
+import { ConnectionsCard } from "./overview/ConnectionsCard";
 import { EventsCard } from "./overview/EventsCard";
 import { KpiGrid } from "./overview/KpiGrid";
 import { NetworkCard } from "./overview/NetworkCard";
@@ -41,6 +42,7 @@ export function Overview() {
         activeLabel={activeLabel}
         className="md:col-span-2 xl:col-span-12"
       />
+      <ConnectionsCard status={status.data} className="md:col-span-2 xl:col-span-12" />
       <StatusBlock status={status.data} statusError={status.isError} network={network.data} nodes={nodes.data} className="md:col-span-2 xl:col-span-5" />
       <KpiGrid className="md:col-span-2 xl:col-span-7" />
       <OverviewThroughput className="md:col-span-2 xl:col-span-8" />

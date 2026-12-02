@@ -8,7 +8,7 @@ import { Button } from "../../components/ui/Button";
 import { cn } from "../../lib/cn";
 import type { ConnectedState } from "../../lib/nodeHealth";
 import type { SortDir, SortKey } from "./list";
-import { NodeRowActions, type NodeMenuCallbacks } from "./NodeRowActions";
+import { NetworkUse, NodeRowActions, type NodeMenuCallbacks } from "./NodeRowActions";
 import { ActiveLine, ActiveRealPill, Egress, FailBadge, ProbePill, StaleBadge } from "./probe";
 import { detailLinkSearch } from "./search";
 
@@ -112,6 +112,7 @@ const NodeRow = memo(function NodeRow({ node, first, last, health, active, activ
               </Link>
               {node.stale ? <StaleBadge /> : null}
               {failCount > 0 ? <FailBadge count={failCount} /> : null}
+              <NetworkUse node={node} />
             </div>
             {active && connection ? <ActiveLine state={connection} since={activeSince} className="text-caption" /> : null}
             <p className="truncate text-caption text-t3">

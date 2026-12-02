@@ -19,17 +19,18 @@ export function useDisconnect() {
   const disconnectWrite = useApiWrite("disconnect");
   const { mutate, isPending } = useMutation({
     mutationKey: CONNECTION_WRITE,
-    mutationFn: ({ id }: { id: number; name: string }) => disconnectWrite(id),
+    mutationFn: ({ id, net }: { id: number; name: string; net?: number }) => (net === undefined ? disconnectWrite(id) : disconnectWrite(id, net)),
     onSuccess: (_result, { name }) => notifyOk(`Disconnected from ${name}`),
     onError: (error) => notifyError(error, "disconnect failed"),
   });
-  const disconnect = useCallback(async (id: number, name: string) => {
+  /** `net` disconnects one network (Servers' Connect menu); omitted, the current scope. */
+  const disconnect = useCallback(async (id: number, name: string, net?: number) => {
     if (!(await confirm(disconnectMessage(name), { confirmLabel: "Disconnect" }))) return;
     if (isConnectionBusy(queryClient)) {
       notifyError(null, CONNECTION_BUSY);
       return;
     }
-    mutate({ id, name });
+    mutate({ id, name, net });
   }, [queryClient, mutate]);
   return { disconnect, busy: isPending };
 }

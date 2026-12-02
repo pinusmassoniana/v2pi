@@ -37,6 +37,26 @@ export function useNodeConnection(node: Pick<Node, "id" | "name">, active: boole
   };
 }
 
+/**
+ * Connect one node in a chosen network (Servers' Connect ▾ menu, shown once there are several networks): the same
+ * connection write as N6, aimed with `?network=`. Only that network's xray restarts.
+ */
+export function useNetworkConnect(node: Pick<Node, "id" | "name">) {
+  const apply = useApiWrite("apply");
+  const disconnect = useDisconnect();
+  const connect = useMutation({
+    mutationKey: CONNECTION_WRITE,
+    mutationFn: ({ net }: { net: number; netName: string }) => apply(node.id, net),
+    onSuccess: (_r, { netName }) => notifyOk(`${netName}: connected to ${node.name}`),
+    onError: (error) => notifyError(error, "connect failed"),
+  });
+  return {
+    busy: connect.isPending || disconnect.busy,
+    connect: (net: number, netName: string) => connect.mutate({ net, netName }),
+    disconnect: (net: number) => void disconnect.disconnect(node.id, node.name, net),
+  };
+}
+
 /** N7: test one node (TCP + HTTP + real through a throwaway xray); its result lands in the list at once. */
 export function useNodeTest(node: Pick<Node, "id" | "name">) {
   const probe = useApiWrite("probeNode");
