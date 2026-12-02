@@ -1,4 +1,7 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { Outlet, useRouterState } from "@tanstack/react-router";
+import { useLayoutEffect, useRef } from "react";
+import { setScreenScoped, useNetworkScope } from "../../api/scope";
 import { queries } from "../../api/keys";
 import { usePolledQuery } from "../../api/live";
 import { useUnsavedEditsBlocker } from "../guard";
@@ -22,6 +25,19 @@ export function Shell() {
   useUnsavedEditsBlocker();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const section = sectionForPath(pathname);
+  // Only screens with the switcher talk to the chosen network; set before any child reads.
+  const scopedScreen = SCOPED_PATHS.includes(pathname);
+  setScreenScoped(scopedScreen);
+  const [scope] = useNetworkScope();
+  const effective = scopedScreen ? scope : 1;
+  const queryClient = useQueryClient();
+  const lastEffective = useRef(effective);
+  useLayoutEffect(() => {
+    if (lastEffective.current === effective) return;
+    lastEffective.current = effective;
+    // Every cached read belongs to the other network: drop it rather than show it under this one.
+    void queryClient.resetQueries();
+  }, [effective, queryClient]);
 
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[232px_minmax(0,1fr)]">
@@ -35,7 +51,7 @@ export function Shell() {
           {section.id === "system" ? (
             <div className="flex justify-end md:hidden"><LogoutButton /></div>
           ) : null}
-          {SCOPED_PATHS.includes(pathname) ? <NetSwitcher networks={status.data?.networks} /> : null}
+          {scopedScreen ? <NetSwitcher networks={status.data?.networks} /> : null}
           <ErrorBoundary resetKey={pathname}>
             <Outlet />
           </ErrorBoundary>

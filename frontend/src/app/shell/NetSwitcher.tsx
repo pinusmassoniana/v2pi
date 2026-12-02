@@ -1,4 +1,3 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { NetworkBrief } from "../../api/client";
 import { useNetworkScope } from "../../api/scope";
@@ -8,13 +7,7 @@ import { cn } from "../../lib/cn";
 /** Which network a per-network screen shows and edits. Hidden while there is only one. */
 export function NetSwitcher({ networks }: { networks?: NetworkBrief[] }) {
   const [scope, setScope] = useNetworkScope();
-  const queryClient = useQueryClient();
-  const pick = (id: number) => {
-    if (id === scope) return;
-    setScope(id);
-    // Every cached read belongs to the old network: drop it rather than show it under the new name.
-    void queryClient.resetQueries();
-  };
+  const pick = (id: number) => setScope(id);   // the shell drops the old network's cache
   // A deleted network (or a stale bookmark) falls back to network 1.
   useEffect(() => {
     if (networks && !networks.some((n) => n.id === scope)) pick(1);

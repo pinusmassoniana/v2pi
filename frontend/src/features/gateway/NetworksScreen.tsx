@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import type { ClientNetwork, ClientNetworkPatch, NetworkAccess, NetworkBrief, Node } from "../../api/client";
 import { useApiWrite } from "../../api/invalidation";
 import { keys, queries } from "../../api/keys";
+import { getScope, setScope } from "../../api/scope";
 import { confirm } from "../../components/confirm";
 import { CardHeader } from "../../components/data/CardHeader";
 import { ACCENTS, NetDot } from "../../components/data/NetDot";
@@ -35,6 +36,12 @@ export function flipped(a: NetworkAccess, from: number, to: string): NetworkAcce
 /** The suggested /24 for a VLAN: 192.168.<(vlan-1)·10>, the convention network 1 starts (VLAN 2 → .10). */
 export function suggestedPrefix(vlan: number): string {
   return `192.168.${Math.min(254, Math.max(1, (vlan - 1) * 10))}`;
+}
+
+/** Closing a network's gateway access cuts its devices off this panel and SSH: ask first. */
+async function confirmed(a: NetworkAccess, from: number, to: string, name: string): Promise<boolean> {
+  if (to !== "gateway" || !gatewayOn(a, from)) return true;
+  return confirm(`Close the gateway to ${name}? Devices there lose this panel and SSH on the Pi. If you are on ${name} now, you will be cut off.`, { confirmLabel: "Close" });
 }
 
 function useAccessWrite() {
@@ -123,7 +130,7 @@ function AccessMatrix({ nets, access }: { nets: ClientNetwork[]; access: Network
                     <td key={to.id}>
                       <button
                         type="button" disabled={write.isPending}
-                        onClick={() => write.mutate(flipped(access, from.id, to.id))}
+                        onClick={async () => { if (await confirmed(access, from.id, to.id, from.name)) write.mutate(flipped(access, from.id, to.id)); }}
                         aria-pressed={on} aria-label={`${from.name} to ${toName}: ${on ? "allowed" : "blocked"}`}
                         className={cn("flex w-full items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-xs font-semibold transition-colors disabled:opacity-60",
                           on ? "border-ok/30 bg-ok/10 text-ok" : "border-line bg-glass text-t3 hover:text-t2")}
@@ -285,20 +292,20 @@ function EditCard({ net }: { net: ClientNetwork }) {
 
 function AccessCard({ net, nets, access }: { net: ClientNetwork; nets: ClientNetwork[]; access: NetworkAccess }) {
   const write = useAccessWrite();
-  const flip = (to: string) => write.mutate(flipped(access, net.id, to));
+  const flip = async (to: string) => { if (await confirmed(access, net.id, to, net.name)) write.mutate(flipped(access, net.id, to)); };
   return (
     <GlassCard aria-label="Access">
       <CardHeader title="Access" detail="from this network" />
       <div className="divide-y divide-line">
         <Row label="Gateway" hint="this panel and SSH on the Pi">
-          <Toggle label="Gateway" checked={gatewayOn(access, net.id)} disabled={write.isPending} onCheckedChange={() => flip("gateway")} />
+          <Toggle label="Gateway" checked={gatewayOn(access, net.id)} disabled={write.isPending} onCheckedChange={() => void flip("gateway")} />
         </Row>
         <Row label="Home LAN">
-          <Toggle label="Home LAN" checked={allowed(access, net.id, "lan")} disabled={write.isPending} onCheckedChange={() => flip("lan")} />
+          <Toggle label="Home LAN" checked={allowed(access, net.id, "lan")} disabled={write.isPending} onCheckedChange={() => void flip("lan")} />
         </Row>
         {nets.filter((o) => o.id !== net.id).map((o) => (
           <Row key={o.id} label={`→ ${o.name}`} hint={`${subnet(o)} · ${allowed(access, o.id, String(net.id)) ? `${o.name} can reach this one` : `${o.name} can't reach this one`}`}>
-            <Toggle label={`To ${o.name}`} checked={allowed(access, net.id, String(o.id))} disabled={write.isPending} onCheckedChange={() => flip(String(o.id))} />
+            <Toggle label={`To ${o.name}`} checked={allowed(access, net.id, String(o.id))} disabled={write.isPending} onCheckedChange={() => void flip(String(o.id))} />
           </Row>
         ))}
       </div>
@@ -318,7 +325,11 @@ export function NetworkDetail() {
   const navigate = useNavigate();
   const del = useMutation({
     mutationFn: () => remove(id),
-    onSuccess: () => { notifyOk("Network deleted"); void navigate({ to: "/gateway/networks" }); },
+    onSuccess: () => {
+      if (getScope() === id) setScope(1);
+      notifyOk("Network deleted");
+      void navigate({ to: "/gateway/networks" });
+    },
     onError: (error) => notifyError(error, "Could not delete the network"),
   });
   const net = nets.data?.find((n) => n.id === id);

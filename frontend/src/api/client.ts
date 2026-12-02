@@ -1,4 +1,4 @@
-import { scopedPath } from "./scope";
+import { effectiveScope, scopedPath, setScope, withNetwork } from "./scope";
 
 export interface Status {
   running: boolean; pid: number | null; active_node_id: number | null; xray_state: string;
@@ -461,6 +461,12 @@ async function req(path: string, opts: RequestInit = {}, timeoutMs = REQUEST_TIM
       if (path !== "/login") _onUnauthorized?.(); // a failed login is not a lost session
     }
     const detail = body?.detail;
+    // The network in scope was deleted (here or in another browser): fall back to network 1 and ask again.
+    const scoped = effectiveScope();
+    if (res.status === 404 && scoped !== 1 && detail === `no network ${scoped}` && !path.includes("network=")) {
+      setScope(1);
+      return req(path, opts, timeoutMs);
+    }
     throw new ApiError(res.status, formatApiDetail(detail, `HTTP ${res.status}`), detail);
   }
   return body;
@@ -528,8 +534,8 @@ export const api = {
   updateNode(id: number, patch: NodeUpdate): Promise<Node> { return mutate("PATCH", `/nodes/${id}`, patch); },
   deleteNode(id: number) { return mutate("DELETE", `/nodes/${id}`); },
   /** `net` aims the connect at one network; omitted, the current scope. */
-  apply(id: number, net?: number) { return mutate("POST", net ? scopedPath(`/nodes/${id}/apply`, net) : `/nodes/${id}/apply`); },
-  disconnect(id: number, net?: number) { return mutate("POST", net ? scopedPath(`/nodes/${id}/disconnect`, net) : `/nodes/${id}/disconnect`); },
+  apply(id: number, net?: number) { return mutate("POST", net ? withNetwork(`/nodes/${id}/apply`, net) : `/nodes/${id}/apply`); },
+  disconnect(id: number, net?: number) { return mutate("POST", net ? withNetwork(`/nodes/${id}/disconnect`, net) : `/nodes/${id}/disconnect`); },
   rollback() { return mutate("POST", "/rollback"); },
   xrayStart() { return mutate("POST", "/xray/start"); },
   xrayStop() { return mutate("POST", "/xray/stop"); },

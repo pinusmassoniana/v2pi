@@ -38,6 +38,17 @@ describe("Gateway › Networks", () => {
     expect(await screen.findByRole("button", { name: "IoT to home LAN: allowed" })).toBeInTheDocument();
   });
 
+  it("asks before closing a network's gateway access", async () => {
+    const { api$ } = open();
+    await userEvent.click(await screen.findByRole("button", { name: "Home to gateway: allowed" }));
+    expect(await screen.findByText(/Close the gateway to Home\?/)).toBeInTheDocument();
+    await act(() => settleConfirm(false));
+    expect(api$.putAccess).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Home to gateway: allowed" }));
+    await act(() => settleConfirm(true));
+    await waitFor(() => expect(api$.putAccess).toHaveBeenCalledWith({ rows: [[1, "lan"]], gateway: { "1": false } }));
+  });
+
   it("creates a network with the suggested addressing", async () => {
     const { api$ } = open();
     await userEvent.click(await screen.findByRole("button", { name: /Add network/ }));

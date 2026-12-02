@@ -21,6 +21,9 @@ function initial(): number {
 }
 
 let current = initial();
+// Only the screens that show the switcher (Shell sets this from the route) talk to the scoped network;
+// every other screen, and every write it makes, is network 1's.
+let screenScoped = false;
 const listeners = new Set<() => void>();
 
 export function getScope(): number {
@@ -34,6 +37,15 @@ export function setScope(net: number): void {
   listeners.forEach((fn) => fn());
 }
 
+export function setScreenScoped(scoped: boolean): void {
+  screenScoped = scoped;
+}
+
+/** The network this screen's requests go to. */
+export function effectiveScope(): number {
+  return screenScoped ? current : 1;
+}
+
 export function subscribeScope(fn: () => void): () => void {
   listeners.add(fn);
   return () => listeners.delete(fn);
@@ -43,8 +55,13 @@ export function useNetworkScope(): [number, (net: number) => void] {
   return [useSyncExternalStore(subscribeScope, getScope), setScope];
 }
 
-/** `path` aimed at network `net` (default: the current scope) when the endpoint is network-scoped. */
-export function scopedPath(path: string, net: number = current): string {
+/** `path` aimed at network `net` (default: this screen's) when the endpoint is network-scoped. */
+export function scopedPath(path: string, net: number = effectiveScope()): string {
   if (net === 1 || path.includes("network=") || !SCOPED.test(path.split("?")[0]!)) return path;
+  return withNetwork(path, net);
+}
+
+/** `path` aimed at exactly network `net`, 1 included: it wins over the screen's scope. */
+export function withNetwork(path: string, net: number): string {
   return `${path}${path.includes("?") ? "&" : "?"}network=${net}`;
 }
