@@ -46,10 +46,12 @@ def test_migration2_tables_and_seeded_default_profile(tmp_path):
     assert "conn_events" in tables          # migration 20 — events, off the settings ring
     ncols = {r["name"] for r in conn.execute("PRAGMA table_info(nodes)").fetchall()}
     assert {"protocol", "password", "method"} <= ncols   # migration 21 — nodes beyond VLESS
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 21
+    assert "network_settings" in refresh_tables()   # migration 22 — several client networks
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 22
     prof = conn.execute("SELECT * FROM tuning_profiles WHERE name='default'").fetchone()
     assert prof is not None
-    did = conn.execute("SELECT value FROM settings WHERE key='default_profile_id'").fetchone()["value"]
+    did = conn.execute(
+        "SELECT value FROM network_settings WHERE network_id=1 AND key='default_profile_id'").fetchone()["value"]
     assert int(did) == prof["id"]
 
 

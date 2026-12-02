@@ -18,7 +18,7 @@ from pydantic import (BaseModel, ConfigDict, Field, ValidationError, ValidationI
                       model_validator)
 
 from pi_gw_panel import rw_inbound as rw
-from pi_gw_panel.config import (NET_CROSS_FIELD_KEYS, SETTINGS_DEFAULTS, Settings,
+from pi_gw_panel.config import (NET_CROSS_FIELD_KEYS, NETWORK_KEYS, SETTINGS_DEFAULTS, Settings,
                                 check_change_safe, validate_net_settings,
                                 validate_setting_values)
 from pi_gw_panel.db import _secure_path
@@ -461,12 +461,25 @@ def _profile_dict(profile: TuningProfile) -> dict:
     return {column: getattr(profile, column) for column in _PROFILE_DUMP}
 
 
+def _put_setting(conn, key: str, value: str) -> None:
+    """Restore-side write, routed like NodeStore.set_setting for network 1."""
+    if key in NETWORK_KEYS:
+        conn.execute("INSERT INTO network_settings(network_id,key,value) VALUES(1,?,?) "
+                     "ON CONFLICT(network_id,key) DO UPDATE SET value=excluded.value", (key, value))
+    else:
+        conn.execute("INSERT INTO settings(key,value) VALUES(?,?) "
+                     "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
+
+
 def export_state(store) -> dict:
     """Materialize one coherent SQLite snapshot, then return detached plain data."""
     with store.transaction():
+        marks = ",".join("?" for _ in _SETTINGS_KEYS)
+        # ponytail: network 1 only until the document schema carries every network.
         setting_rows = store._conn.execute(
-            f"SELECT key,value FROM settings WHERE key IN ({','.join('?' for _ in _SETTINGS_KEYS)})",
-            _SETTINGS_KEYS).fetchall()
+            f"SELECT key,value FROM settings WHERE key IN ({marks}) UNION ALL "
+            f"SELECT key,value FROM network_settings WHERE network_id=1 AND key IN ({marks})",
+            (*_SETTINGS_KEYS, *_SETTINGS_KEYS)).fetchall()
         settings = {row["key"]: row["value"] for row in setting_rows}
         nodes = [_node_dict(node) for node in store.list_nodes()]
         subscriptions = [
@@ -740,14 +753,15 @@ def import_state(store, doc: dict | BackupDocument, live: Settings | None = None
         conn.execute("DELETE FROM node_health")
         conn.execute("DELETE FROM nodes")
         conn.execute("DELETE FROM subscriptions")
-        conn.execute("DELETE FROM routing_rules")
+        conn.execute("DELETE FROM routing_rules WHERE network_id=1")
         conn.execute("DELETE FROM dhcp_reservations")
         conn.execute("DELETE FROM tuning_profiles")
         # Replace the entire allowlisted settings snapshot. Omitted keys intentionally fall back
         # to current code defaults; unrelated auth/transient keys remain untouched.
-        conn.execute(
-            f"DELETE FROM settings WHERE key IN ({','.join('?' for _ in _SETTINGS_KEYS)})",
-            _SETTINGS_KEYS)
+        marks = ",".join("?" for _ in _SETTINGS_KEYS)
+        conn.execute(f"DELETE FROM settings WHERE key IN ({marks})", _SETTINGS_KEYS)
+        conn.execute(f"DELETE FROM network_settings WHERE network_id=1 AND key IN ({marks})",
+                     _SETTINGS_KEYS)
         for profile in profiles:
             columns = ("id",) + _PROFILE_COLS + ("noises_json",)
             values = (profile.id, *_profile_values(profile), json.dumps(profile.noises))
@@ -768,17 +782,15 @@ def import_state(store, doc: dict | BackupDocument, live: Settings | None = None
                 f"VALUES ({', '.join(['?'] * len(columns))})", values)
         for rule in rules:
             conn.execute(
-                "INSERT INTO routing_rules (position,type,value,action,enabled,label) "
-                "VALUES (?,?,?,?,?,?)",
+                "INSERT INTO routing_rules (network_id,position,type,value,action,enabled,label) "
+                "VALUES (1,?,?,?,?,?,?)",
                 (rule.position, rule.type, rule.value, rule.action,
                  int(rule.enabled), rule.label))
         for res in validated.reservations:
             conn.execute(
                 "INSERT INTO dhcp_reservations (mac,ip,name,created_at) VALUES (?,?,?,?)",
                 (res.mac.strip().lower(), res.ip.strip(), res.name, int(time.time())))
-        conn.execute(
-            "INSERT INTO settings(key,value) VALUES('routing_default_action',?)",
-            (validated.routing.default_action,))
+        _put_setting(conn, "routing_default_action", validated.routing.default_action)
         # The private half never travels in a document, so the one this box holds SURVIVES the
         # restore. Any public half arriving in a document is therefore only storable if it is
         # provably that private key's partner; anything else leaves the two halves of the stored
@@ -833,9 +845,7 @@ def import_state(store, doc: dict | BackupDocument, live: Settings | None = None
             if rw_disabled:
                 settings["rw_enabled"] = "0"
         for key, value in settings.items():
-            conn.execute(
-                "INSERT INTO settings(key,value) VALUES(?,?) "
-                "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
+            _put_setting(conn, key, value)
     return {
         "nodes": len(nodes), "subscriptions": len(subscriptions),
         "profiles": len(profiles), "routing_rules": len(rules),

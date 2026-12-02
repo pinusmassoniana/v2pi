@@ -1,8 +1,10 @@
 import logging
 import os
 import sqlite3
+import time
 
 from pi_gw_panel.auth.tokens import SCOPES
+from pi_gw_panel.config import NETWORK_KEYS
 
 
 logger = logging.getLogger(__name__)
@@ -599,6 +601,132 @@ def _migration_21(conn: sqlite3.Connection) -> None:
             conn.execute(f"ALTER TABLE nodes ADD COLUMN {column} TEXT NOT NULL DEFAULT {default}")
 
 
+def _move_network_keys(conn: sqlite3.Connection) -> None:
+    keys = sorted(NETWORK_KEYS)
+    marks = ",".join("?" for _ in keys)
+    conn.execute(f"INSERT INTO network_settings(network_id, key, value) "
+                 f"SELECT 1, key, value FROM settings WHERE key IN ({marks}) "
+                 f"ON CONFLICT(network_id, key) DO UPDATE SET value = excluded.value", keys)
+    conn.execute(f"DELETE FROM settings WHERE key IN ({marks})", keys)
+
+
+def _migration_22(conn: sqlite3.Connection) -> None:
+    # Several client networks. Per-network settings move to `network_settings` keyed by network
+    # id; today's setup becomes network 1 with the exact same values, so nothing reads a stale
+    # global copy. One-way: migrate() leaves a pre-v3 copy of the file for a downgrade.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS networks (
+            id INTEGER PRIMARY KEY CHECK (id BETWEEN 1 AND 16),
+            name TEXT NOT NULL,
+            accent TEXT NOT NULL DEFAULT 'g2',
+            vlan_id INTEGER UNIQUE,
+            iface TEXT NOT NULL DEFAULT '',
+            enabled INTEGER NOT NULL DEFAULT 1,
+            gateway_access INTEGER NOT NULL DEFAULT 0,
+            hwid_salt TEXT NOT NULL DEFAULT '',
+            position INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL DEFAULT 0
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS network_settings (
+            network_id INTEGER NOT NULL REFERENCES networks(id) ON DELETE CASCADE,
+            key TEXT NOT NULL,
+            value TEXT NOT NULL,
+            PRIMARY KEY (network_id, key)
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS network_access (
+            src INTEGER NOT NULL REFERENCES networks(id) ON DELETE CASCADE,
+            dst TEXT NOT NULL,
+            PRIMARY KEY (src, dst)
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS subscription_networks (
+            sub_id INTEGER NOT NULL REFERENCES subscriptions(id) ON DELETE CASCADE,
+            network_id INTEGER NOT NULL REFERENCES networks(id) ON DELETE CASCADE,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            injection_json TEXT,
+            fetch_via TEXT NOT NULL DEFAULT 'own',
+            PRIMARY KEY (sub_id, network_id)
+        )
+        """
+    )
+    # Guarded like the earlier migrations: tests (and a restored backup) can rewind user_version.
+    def cols(table: str) -> set[str]:
+        return {r["name"] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+
+    if "per_network" not in cols("subscriptions"):
+        conn.execute("ALTER TABLE subscriptions ADD COLUMN per_network INTEGER NOT NULL DEFAULT 0")
+    if "network_id" not in cols("routing_rules"):
+        conn.execute("ALTER TABLE routing_rules ADD COLUMN network_id INTEGER NOT NULL DEFAULT 1")
+    conn.execute("DROP INDEX IF EXISTS uq_routing_rules_position")
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_routing_rules_net_position "
+                 "ON routing_rules(network_id, position)")
+
+    if "network_id" not in cols("traffic_minutes"):
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS traffic_minutes_v22 (
+                network_id INTEGER NOT NULL DEFAULT 1,
+                ts_min     INTEGER NOT NULL,
+                up_bytes   INTEGER NOT NULL DEFAULT 0,
+                down_bytes INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (network_id, ts_min)
+            )
+            """
+        )
+        conn.execute("INSERT INTO traffic_minutes_v22(network_id, ts_min, up_bytes, down_bytes) "
+                     "SELECT 1, ts_min, up_bytes, down_bytes FROM traffic_minutes")
+        conn.execute("DROP TABLE traffic_minutes")
+        conn.execute("ALTER TABLE traffic_minutes_v22 RENAME TO traffic_minutes")
+
+    # NULL = shared (one fetch for every network); a value = fetched for that network only.
+    if "network_id" not in cols("nodes"):
+        conn.execute("ALTER TABLE nodes ADD COLUMN network_id INTEGER")
+    conn.execute("DROP INDEX IF EXISTS uq_nodes_identity")
+    conn.execute(
+        """CREATE UNIQUE INDEX uq_nodes_identity
+           ON nodes(COALESCE(network_id, 0), COALESCE(subscription_id, -1), address, port, uuid,
+                    path, sni, short_id)""")
+    if "network_id" not in cols("conn_events"):
+        conn.execute("ALTER TABLE conn_events ADD COLUMN network_id INTEGER")  # NULL = gateway-wide
+
+    row = conn.execute("SELECT value FROM settings WHERE key='segment_iface'").fetchone()
+    iface = (row["value"] if row else "") or "eth0.2"
+    head, dot, tail = iface.rpartition(".")
+    vlan_id = int(tail) if dot and head and tail.isdigit() else None
+    conn.execute(
+        "INSERT OR IGNORE INTO networks(id, name, accent, vlan_id, iface, gateway_access, created_at) "
+        "VALUES(1, 'Home', 'g2', ?, ?, 1, ?)", (vlan_id, iface, int(time.time())))
+    _move_network_keys(conn)
+    lan = conn.execute("SELECT value FROM network_settings WHERE network_id=1 AND "
+                       "key='lan_access_enabled'").fetchone()
+    if not (lan and lan["value"] == "0"):
+        conn.execute("INSERT OR IGNORE INTO network_access(src, dst) VALUES(1, 'lan')")
+
+
+def _write_pre_v3_copy(conn: sqlite3.Connection) -> None:
+    """Snapshot the file once before the one-way multi-network migration (VACUUM INTO)."""
+    row = conn.execute("PRAGMA database_list").fetchone()
+    path = row["file"] if row else ""
+    if not path:
+        return  # :memory: — nothing to restore from
+    copy = os.path.join(os.path.dirname(path), "pi_gw_panel.pre-v3.sqlite")
+    if not os.path.exists(copy):
+        conn.execute("VACUUM INTO ?", (copy,))
+        _secure_path(copy, 0o600, kind="database")
+
+
 # (version, fn) ascending; each runs once when user_version < version.
 _MIGRATIONS = [(1, _migration_1), (2, _migration_2), (3, _migration_3), (4, _migration_4),
                (5, _migration_5), (6, _migration_6), (7, _migration_7), (8, _migration_8),
@@ -606,7 +734,7 @@ _MIGRATIONS = [(1, _migration_1), (2, _migration_2), (3, _migration_3), (4, _mig
                (12, _migration_12), (13, _migration_13), (14, _migration_14),
                (15, _migration_15), (16, _migration_16), (17, _migration_17),
                (18, _migration_18), (19, _migration_19),
-               (20, _migration_20), (21, _migration_21)]
+               (20, _migration_20), (21, _migration_21), (22, _migration_22)]
 
 
 def _assert_supported_schema(conn: sqlite3.Connection) -> int:
@@ -621,6 +749,8 @@ def _assert_supported_schema(conn: sqlite3.Connection) -> int:
 
 def migrate(conn: sqlite3.Connection) -> None:
     version = _assert_supported_schema(conn)
+    if 0 < version < 22 and _MIGRATIONS[-1][0] >= 22:
+        _write_pre_v3_copy(conn)
     for v, fn in _MIGRATIONS:
         if version < v:
             # Run each migration + its user_version bump in ONE explicit transaction (SQLite

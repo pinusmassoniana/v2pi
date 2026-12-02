@@ -17,17 +17,22 @@ def test_fresh_db_has_subscriptions_and_node_columns(tmp_path):
     assert "stale" in cols
     assert conn.execute("PRAGMA user_version").fetchone()[0] >= 1
     assert conn.execute(
-        "SELECT value FROM settings WHERE key='kill_switch_enabled'").fetchone()["value"] == "1"
+        "SELECT value FROM network_settings WHERE network_id=1 AND key='kill_switch_enabled'"
+    ).fetchone()["value"] == "1"
 
 
-def test_kill_switch_migration_preserves_explicit_legacy_choice(tmp_path):
+def test_kill_switch_migration_preserves_explicit_legacy_choice(tmp_path, monkeypatch):
+    from pi_gw_panel import db
+    full = list(db._MIGRATIONS)
+    monkeypatch.setattr(db, "_MIGRATIONS", [m for m in full if m[0] <= 14])
     conn = connect(str(tmp_path / "legacy-kill.sqlite"))
     init_schema(conn)
-    conn.execute("UPDATE settings SET value='0' WHERE key='kill_switch_enabled'")
-    conn.execute("PRAGMA user_version = 14")
+    conn.execute("INSERT INTO settings(key,value) VALUES('kill_switch_enabled','0')")
+    monkeypatch.setattr(db, "_MIGRATIONS", full)
     migrate(conn)
     assert conn.execute(
-        "SELECT value FROM settings WHERE key='kill_switch_enabled'").fetchone()["value"] == "0"
+        "SELECT value FROM network_settings WHERE network_id=1 AND key='kill_switch_enabled'"
+    ).fetchone()["value"] == "0"
 
 
 def test_upgrade_from_v0_preserves_rows(tmp_path):
@@ -219,6 +224,92 @@ def test_identity_migration_leaves_no_dangling_prev_active_pointer(tmp_path):
     live = {row["id"] for row in conn.execute("SELECT id FROM nodes").fetchall()}
     assert live == {first}
     prev = conn.execute(
-        "SELECT value FROM settings WHERE key='prev_active_node_id'").fetchone()["value"]
+        "SELECT value FROM network_settings WHERE network_id=1 AND key='prev_active_node_id'"
+    ).fetchone()["value"]
     assert prev != str(second)               # never left dangling at the deleted id
     assert prev == "" or int(prev) in live   # cleared or repointed to a live row
+
+
+# --- migration 22: per-network settings -------------------------------------------------------
+
+def _db_at_21(path, monkeypatch, seed=None):
+    from pi_gw_panel import db
+    full = list(db._MIGRATIONS)
+    monkeypatch.setattr(db, "_MIGRATIONS", [m for m in full if m[0] <= 21])
+    conn = connect(str(path))
+    init_schema(conn)
+    for k, v in (seed or {}).items():
+        conn.execute("INSERT INTO settings(key,value) VALUES(?,?) "
+                     "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (k, v))
+    monkeypatch.setattr(db, "_MIGRATIONS", full)
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 21
+    return conn
+
+
+def test_migration_moves_network_keys_to_net1(tmp_path, monkeypatch):
+    conn = _db_at_21(tmp_path / "m.sqlite", monkeypatch, {
+        "active_node_id": "7", "failover_order": "[3,4]", "segment_iface": "eth0.2",
+        "auth_username": "a"})
+    migrate(conn)
+    assert conn.execute("SELECT value FROM network_settings WHERE network_id=1 AND "
+                        "key='active_node_id'").fetchone()["value"] == "7"
+    assert conn.execute("SELECT 1 FROM settings WHERE key='active_node_id'").fetchone() is None
+    assert conn.execute("SELECT value FROM settings WHERE key='auth_username'").fetchone()["value"] == "a"
+    net = conn.execute("SELECT * FROM networks WHERE id=1").fetchone()
+    assert (net["vlan_id"], net["gateway_access"], net["iface"]) == (2, 1, "eth0.2")
+    assert [tuple(r) for r in conn.execute("SELECT src, dst FROM network_access")] == [(1, "lan")]
+
+
+def test_migration_plain_iface_has_null_vlan(tmp_path, monkeypatch):
+    conn = _db_at_21(tmp_path / "m.sqlite", monkeypatch, {"segment_iface": "eth1"})
+    migrate(conn)
+    net = conn.execute("SELECT * FROM networks WHERE id=1").fetchone()
+    assert net["vlan_id"] is None and net["iface"] == "eth1"
+
+
+def test_migration_lan_off_writes_no_access_row(tmp_path, monkeypatch):
+    conn = _db_at_21(tmp_path / "m.sqlite", monkeypatch, {"lan_access_enabled": "0"})
+    migrate(conn)
+    assert conn.execute("SELECT COUNT(*) FROM network_access").fetchone()[0] == 0
+
+
+def test_migration_22_rolls_back_on_failure(tmp_path, monkeypatch):
+    from pi_gw_panel import db
+    conn = _db_at_21(tmp_path / "m.sqlite", monkeypatch, {"active_node_id": "7"})
+
+    def boom(conn):
+        raise RuntimeError("boom")
+    monkeypatch.setattr(db, "_move_network_keys", boom)
+    with pytest.raises(RuntimeError):
+        migrate(conn)
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 21
+    assert conn.execute("SELECT value FROM settings WHERE key='active_node_id'").fetchone()["value"] == "7"
+    tables = {r["name"] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert "networks" not in tables
+
+
+def test_pre_v3_copy_written_once(tmp_path, monkeypatch):
+    conn = _db_at_21(tmp_path / "pi_gw_panel.sqlite", monkeypatch)
+    migrate(conn)
+    copy = tmp_path / "pi_gw_panel.pre-v3.sqlite"
+    assert copy.exists()
+    assert sqlite3.connect(copy).execute("PRAGMA user_version").fetchone()[0] == 21
+    mtime = copy.stat().st_mtime_ns
+    migrate(conn)
+    assert copy.stat().st_mtime_ns == mtime
+
+
+def test_fresh_db_writes_no_pre_v3_copy(tmp_path):
+    conn = connect(str(tmp_path / "pi_gw_panel.sqlite"))
+    init_schema(conn)
+    assert not (tmp_path / "pi_gw_panel.pre-v3.sqlite").exists()
+    assert conn.execute("SELECT id FROM networks").fetchall()[0]["id"] == 1
+
+
+def test_traffic_and_routing_get_network_1(tmp_path, monkeypatch):
+    conn = _db_at_21(tmp_path / "m.sqlite", monkeypatch)
+    conn.execute("INSERT INTO traffic_minutes(ts_min, up_bytes, down_bytes) VALUES(10, 1, 2)")
+    conn.execute("INSERT INTO routing_rules(position, type, value, action) VALUES(0,'domain','x','direct')")
+    migrate(conn)
+    assert tuple(conn.execute("SELECT network_id, ts_min, up_bytes, down_bytes FROM traffic_minutes").fetchone()) == (1, 10, 1, 2)
+    assert conn.execute("SELECT network_id FROM routing_rules").fetchone()[0] == 1

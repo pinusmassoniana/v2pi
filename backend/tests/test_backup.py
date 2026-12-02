@@ -171,3 +171,32 @@ def test_export_holds_one_snapshot_lock_across_all_tables(tmp_path, monkeypatch)
     concurrent.join(timeout=2)
     assert writer_done.is_set()
     assert exported["settings"]["health_interval"] == "900"
+
+
+def test_export_includes_network_keys(tmp_path):
+    s = _store(tmp_path)
+    s.set_setting("kill_switch_enabled", "0")
+    s.set_setting("segment_ip", "192.168.10.2")
+    doc = export_state(s)
+    assert doc["settings"]["kill_switch_enabled"] == "0"
+    assert doc["settings"]["segment_ip"] == "192.168.10.2"
+
+
+def test_restore_schema3_backup_lands_in_net1(tmp_path):
+    src = _store(tmp_path)
+    _populate(src)
+    src.set_setting("kill_switch_enabled", "0")
+    doc = export_state(src)
+
+    dst = _store(tmp_path / "dst")
+    dst._conn.execute("INSERT INTO networks(id, name, vlan_id) VALUES(2, 'Other', 3)")
+    dst.scoped(2).replace_routing([RoutingRule(id=None, position=0, type="domain", value="keep",
+                                               action="proxy")])
+    import_state(dst, doc)
+    raw = lambda table, key: dst._conn.execute(
+        f"SELECT value FROM {table} WHERE key=?", (key,)).fetchone()
+    assert raw("network_settings", "routing_default_action")["value"] == "direct"
+    assert raw("network_settings", "kill_switch_enabled")["value"] == "0"
+    assert raw("settings", "routing_default_action") is None
+    assert raw("settings", "kill_switch_enabled") is None
+    assert [r.value for r in dst.scoped(2).get_routing()] == ["keep"]   # other networks untouched

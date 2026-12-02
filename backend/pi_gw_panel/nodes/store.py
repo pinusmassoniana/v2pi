@@ -1,8 +1,10 @@
+import copy
 import json
 import logging
 import sqlite3
 import threading
 import time
+from pi_gw_panel.config import NETWORK_KEYS
 from pi_gw_panel.models import (Node, NodeHealth, Reservation, RoutingRule, Subscription,
                                 TuningProfile)
 
@@ -219,6 +221,15 @@ class NodeStore:
         # wrap in a lock-serialized proxy so concurrent threads can't corrupt the
         # single shared connection (sqlite "bad parameter or other API misuse")
         self._conn = _SafeConn(conn)
+        # Which client network the per-network data (NETWORK_KEYS, routing, traffic) belongs to.
+        # A plain store is network 1's view, so single-network callers need no change.
+        self.net_id = 1
+
+    def scoped(self, net_id: int) -> "NodeStore":
+        """The same store (shared connection and lock) viewed as network `net_id`."""
+        view = copy.copy(self)
+        view.net_id = int(net_id)
+        return view
 
     def transaction(self):
         """Hold the store's single connection lock for one explicit DB transaction."""
@@ -303,18 +314,33 @@ class NodeStore:
 
     # --- settings (k/v) ---
     def set_setting(self, key: str, value: str) -> None:
-        self._conn.execute(
-            "INSERT INTO settings(key, value) VALUES(?, ?) "
-            "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, value))
+        if key in NETWORK_KEYS:
+            self._conn.execute(
+                "INSERT INTO network_settings(network_id, key, value) VALUES(?, ?, ?) "
+                "ON CONFLICT(network_id, key) DO UPDATE SET value = excluded.value",
+                (self.net_id, key, value))
+        else:
+            self._conn.execute(
+                "INSERT INTO settings(key, value) VALUES(?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, value))
         self._conn.commit()
 
     def get_setting(self, key: str) -> str | None:
-        row = self._conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+        if key in NETWORK_KEYS:
+            row = self._conn.execute(
+                "SELECT value FROM network_settings WHERE network_id = ? AND key = ?",
+                (self.net_id, key)).fetchone()
+        else:
+            row = self._conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
         return row["value"] if row else None
 
     def get_settings_map(self) -> dict[str, str]:
-        """All settings in one query — for hot read paths that need several at once."""
-        rows = self._conn.execute("SELECT key, value FROM settings").fetchall()
+        """All settings in one query — for hot read paths that need several at once.
+        Gateway-wide keys plus this network's own (network rows come last and win)."""
+        rows = self._conn.execute(
+            "SELECT key, value FROM settings UNION ALL "
+            "SELECT key, value FROM network_settings WHERE network_id = ?",
+            (self.net_id,)).fetchall()
         return {r["key"]: r["value"] for r in rows}
 
     # --- api tokens ---
@@ -397,10 +423,12 @@ class NodeStore:
             newest = self._conn.execute(
                 "SELECT MAX(ts_min) AS m FROM traffic_minutes").fetchone()["m"]
             self._conn.execute(
-                "INSERT INTO traffic_minutes(ts_min, up_bytes, down_bytes) VALUES(?, ?, ?) "
-                "ON CONFLICT(ts_min) DO UPDATE SET up_bytes = up_bytes + excluded.up_bytes, "
+                "INSERT INTO traffic_minutes(network_id, ts_min, up_bytes, down_bytes) "
+                "VALUES(?, ?, ?, ?) "
+                "ON CONFLICT(network_id, ts_min) DO UPDATE SET "
+                "up_bytes = up_bytes + excluded.up_bytes, "
                 "down_bytes = down_bytes + excluded.down_bytes",
-                (ts_min, up_bytes, down_bytes))
+                (self.net_id, ts_min, up_bytes, down_bytes))
             # `ts_min` is raw wall clock, so one NTP/RTC step forward would otherwise put the
             # prune floor 90 days past every stored row and wipe the whole history in a single
             # call. Anchor the floor to the newest sample that already survived instead: a lone
@@ -419,14 +447,16 @@ class NodeStore:
         """
         rows = self._conn.execute(
             "SELECT ((ts_min * 60 + ?) / 86400) AS day, SUM(up_bytes) AS up_bytes, "
-            "SUM(down_bytes) AS down_bytes FROM traffic_minutes WHERE ts_min >= ? "
-            "GROUP BY day ORDER BY day", (int(tz_offset_sec), int(since_min))).fetchall()
+            "SUM(down_bytes) AS down_bytes FROM traffic_minutes WHERE network_id = ? AND ts_min >= ? "
+            "GROUP BY day ORDER BY day",
+            (int(tz_offset_sec), self.net_id, int(since_min))).fetchall()
         return [{"day": int(r["day"]), "up_bytes": int(r["up_bytes"] or 0),
                  "down_bytes": int(r["down_bytes"] or 0)} for r in rows]
 
     def traffic_total(self, since_min: int, until_min: int | None = None) -> dict:
-        sql = "SELECT SUM(up_bytes) AS up_bytes, SUM(down_bytes) AS down_bytes FROM traffic_minutes WHERE ts_min >= ?"
-        params: list = [int(since_min)]
+        sql = ("SELECT SUM(up_bytes) AS up_bytes, SUM(down_bytes) AS down_bytes "
+               "FROM traffic_minutes WHERE network_id = ? AND ts_min >= ?")
+        params: list = [self.net_id, int(since_min)]
         if until_min is not None:
             sql += " AND ts_min < ?"
             params.append(int(until_min))
@@ -437,7 +467,8 @@ class NodeStore:
         """Per-minute samples (ascending) since `since_min` (unix//60)."""
         rows = self._conn.execute(
             "SELECT ts_min, up_bytes, down_bytes FROM traffic_minutes "
-            "WHERE ts_min >= ? ORDER BY ts_min", (since_min,)).fetchall()
+            "WHERE network_id = ? AND ts_min >= ? ORDER BY ts_min",
+            (self.net_id, since_min)).fetchall()
         return [dict(r) for r in rows]
 
     # --- subscriptions ---
@@ -537,7 +568,9 @@ class NodeStore:
 
     # --- routing rules (ordered) ---
     def get_routing(self) -> list[RoutingRule]:
-        rows = self._conn.execute("SELECT * FROM routing_rules ORDER BY position").fetchall()
+        rows = self._conn.execute(
+            "SELECT * FROM routing_rules WHERE network_id = ? ORDER BY position",
+            (self.net_id,)).fetchall()
         out = []
         for r in rows:
             keys = r.keys()
@@ -554,12 +587,12 @@ class NodeStore:
         # One transaction so the DELETE + N INSERTs are atomic — a concurrent commit can't
         # flush the empty-table state between them (audit P1).
         with self._conn:
-            self._conn.execute("DELETE FROM routing_rules")
+            self._conn.execute("DELETE FROM routing_rules WHERE network_id = ?", (self.net_id,))
             for i, r in enumerate(rules):
                 self._conn.execute(
-                    "INSERT INTO routing_rules(position, type, value, action, enabled, label, "
-                    "dataset) VALUES(?, ?, ?, ?, ?, ?, ?)",
-                    (i, r.type, r.value, r.action, int(getattr(r, "enabled", True)),
+                    "INSERT INTO routing_rules(network_id, position, type, value, action, enabled, "
+                    "label, dataset) VALUES(?, ?, ?, ?, ?, ?, ?, ?)",
+                    (self.net_id, i, r.type, r.value, r.action, int(getattr(r, "enabled", True)),
                      getattr(r, "label", ""), getattr(r, "dataset", "")))
 
     # --- DHCP reservations (A4) ---

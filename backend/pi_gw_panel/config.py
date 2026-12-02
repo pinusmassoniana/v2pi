@@ -273,6 +273,26 @@ NET_SETTING_KEYS = ("segment_iface", "segment_ip", "segment_ip6", "dhcp_start", 
                     "dhcp_lease", "client_dns", "client_dns6", "ula_prefix6")
 _NET_IPV4_KEYS = ("segment_ip", "dhcp_start", "dhcp_end", "client_dns")
 
+# Settings that belong to one client network. NodeStore keeps them in `network_settings` under
+# its `net_id`; every other key stays gateway-wide in `settings`.
+NETWORK_KEYS = frozenset((
+    *NET_SETTING_KEYS, "ipv6_enabled", "kill_switch_enabled", "lan_access_enabled",
+    "managed_segment_iface", "managed_segment_addr4", "managed_segment_addr6",
+    "managed_segment_link", "managed_segment_stale",
+    "provision_candidate_survivors", "pending_provision_undo",
+    # write-ahead journals of the set-valued ledgers above (provision._journal_key)
+    "managed_segment_link_journal", "managed_segment_stale_journal",
+    "provision_candidate_survivors_journal",
+    "active_node_id", "pending_active_node_id", "prev_active_node_id", "active_since",
+    "session_base_up", "session_base_down",
+    "failover_enabled", "failover_cooldown", "failover_ok_since", "failover_order",
+    "failover_probe_batch", "failover_real_interval",
+    "last_failover_at", "last_all_down_at", "last_demoted_node_id",
+    "routing_default_action", "routing_domain_strategy",
+    "dns_intercept", "tailnet_failopen", "cf_tunnel_keep_ip", "tunneled_fetch",
+    "default_profile_id", "data_used_up", "data_used_down", "proxy_abs_baseline",
+))
+
 
 def validate_net_settings(data: Mapping[str, Any]) -> dict[str, str]:
     """Check every segment/DHCP/DNS setting present in `data`; return the normalized values.
