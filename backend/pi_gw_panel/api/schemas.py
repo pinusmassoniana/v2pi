@@ -1024,3 +1024,48 @@ class FailoverOut(BaseModel):
     active_node_id: int | None = None
     active_on_list: bool = False
     nodes: list[FailoverNodeOut] = []
+
+
+# --- client networks ---
+_ACCENT = r"^[a-z0-9]{1,8}$"
+
+
+class ClientNetworkIn(StrictIn):
+    name: str = Field(min_length=1, max_length=32)
+    accent: str = Field(default="g2", pattern=_ACCENT)
+    vlan_id: int = Field(ge=2, le=4094)
+    segment_ip: str
+    dhcp_start: str | None = None
+    dhcp_end: str | None = None
+    gateway_access: bool = False
+    copy_from: int | None = None
+
+
+class ClientNetworkPatch(NonNullPatch):
+    name: str | None = Field(default=None, min_length=1, max_length=32)
+    accent: str | None = Field(default=None, pattern=_ACCENT)
+    gateway_access: bool | None = None
+    segment_ip: str | None = None
+    dhcp_start: str | None = None
+    dhcp_end: str | None = None
+
+
+class ClientNetworkOut(BaseModel):
+    id: int
+    name: str
+    accent: str
+    vlan_id: int | None
+    iface: str
+    gateway_access: bool
+    enabled: bool
+    segment_ip: str
+    dhcp_start: str
+    dhcp_end: str
+    state: str
+    active_node_id: int | None
+    warning: str = ""
+
+
+class AccessIO(StrictIn):
+    rows: list[tuple[int, str]]
+    gateway: dict[int, bool] = Field(default_factory=dict)

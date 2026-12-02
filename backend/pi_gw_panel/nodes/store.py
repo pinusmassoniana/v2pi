@@ -345,6 +345,57 @@ class NodeStore:
             self._conn.execute("DELETE FROM network_access WHERE src = ? AND dst = ?", (src, dst))
         self._conn.commit()
 
+    _NETWORK_COLS = ("id", "name", "accent", "vlan_id", "iface", "enabled", "gateway_access",
+                     "hwid_salt", "position", "created_at")
+
+    def list_networks(self) -> list[dict]:
+        rows = self._conn.execute(
+            f"SELECT {', '.join(self._NETWORK_COLS)} FROM networks ORDER BY id").fetchall()
+        return [dict(r) for r in rows]
+
+    def insert_network(self, **fields) -> None:
+        cols = [c for c in self._NETWORK_COLS if c in fields]
+        self._conn.execute(f"INSERT INTO networks({', '.join(cols)}) VALUES({', '.join('?' * len(cols))})",
+                           [fields[c] for c in cols])
+        self._conn.commit()
+
+    def update_network(self, net_id: int, **fields) -> None:
+        cols = [c for c in self._NETWORK_COLS if c in fields and c != "id"]
+        if cols:
+            self._conn.execute(f"UPDATE networks SET {', '.join(c + ' = ?' for c in cols)} WHERE id = ?",
+                               [fields[c] for c in cols] + [net_id])
+            self._conn.commit()
+
+    def delete_network(self, net_id: int) -> None:
+        """Every row that belongs to network `net_id`; its settings and outgoing access rows go
+        with the `networks` row (ON DELETE CASCADE), the rest are named here."""
+        for sql in ("DELETE FROM network_access WHERE dst = ?",
+                    "DELETE FROM routing_rules WHERE network_id = ?",
+                    "DELETE FROM traffic_minutes WHERE network_id = ?",
+                    "DELETE FROM nodes WHERE network_id = ?",
+                    "DELETE FROM conn_events WHERE network_id = ?",
+                    "DELETE FROM network_settings WHERE network_id = ?",
+                    "DELETE FROM network_access WHERE src = ?",
+                    "DELETE FROM networks WHERE id = ?"):
+            self._conn.execute(sql, (str(net_id) if "dst" in sql else net_id,))
+        self._conn.commit()
+
+    def replace_access(self, rows: list[tuple[int, str]], gateway: dict[int, bool]) -> None:
+        """The whole access matrix and the gateway flags, in one commit."""
+        self._conn.execute("DELETE FROM network_access")
+        for row in rows:
+            self._conn.execute("INSERT OR IGNORE INTO network_access(src, dst) VALUES(?, ?)", row)
+        for net_id, allowed in gateway.items():
+            self._conn.execute("UPDATE networks SET gateway_access = ? WHERE id = ?",
+                               (int(allowed), net_id))
+        lan = {src for src, dst in rows if dst == "lan"}
+        for net_id in self.network_ids():     # the legacy key mirrors the matrix
+            self._conn.execute(
+                "INSERT INTO network_settings(network_id, key, value) VALUES(?, 'lan_access_enabled', ?) "
+                "ON CONFLICT(network_id, key) DO UPDATE SET value = excluded.value",
+                (net_id, "1" if net_id in lan else "0"))
+        self._conn.commit()
+
     def gateway_access(self) -> bool:
         row = self._conn.execute("SELECT gateway_access FROM networks WHERE id = ?",
                                  (self.net_id,)).fetchone()

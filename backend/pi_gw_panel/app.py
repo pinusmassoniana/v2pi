@@ -14,6 +14,7 @@ from pi_gw_panel.state import AppState, build_state
 from pi_gw_panel.subs.scheduler import SubScheduler
 from pi_gw_panel.health.monitor import HealthMonitor
 from pi_gw_panel.health.liveness import LivenessLoop
+from pi_gw_panel.api.networks import router as networks_router, start_components, stop_components
 from pi_gw_panel import logs as logs_mod
 from pi_gw_panel.health.snapshot import active_health
 from pi_gw_panel.api.deps import _token_principal, session_invalid_reason_async
@@ -252,25 +253,23 @@ def create_app(settings: Settings, state: AppState | None = None) -> FastAPI:
                 res = reapply_active_node(app_state)
                 if res is not None and not res.ok:
                     logging.getLogger("pi_gw_panel").warning("boot reapply failed: %s", res.error)
-                view_components = []
+                for component in (scheduler, monitor, liveness, backup_scheduler,
+                                  update_scheduler, device_sampler, app_state.recorder):
+                    if component is None:
+                        continue
+                    owned.append(component)
+                    component.start()
                 for net_id in app_state.network_ids()[1:]:
                     view = app_state.network(net_id)
                     res = reapply_active_node(view)
                     if res is not None and not res.ok:
                         logging.getLogger("pi_gw_panel").warning(
                             "boot reapply failed in network %s: %s", net_id, res.error)
-                    # Remote access lives in network 1, so its revocation reconcile does too.
-                    view_components += [LivenessLoop(view, reconcile=lambda _state: True),
-                                        view.recorder]
-                for component in (scheduler, monitor, liveness, backup_scheduler,
-                                  update_scheduler, device_sampler, app_state.recorder,
-                                  *view_components):
-                    if component is None:
-                        continue
-                    owned.append(component)
-                    component.start()
+                    start_components(app, view)
             yield
         finally:
+            for net_id in list(app.state.network_components):
+                await stop_components(app, net_id)
             for component in reversed(owned):
                 try:
                     result = component.stop()
@@ -286,6 +285,7 @@ def create_app(settings: Settings, state: AppState | None = None) -> FastAPI:
     app.state.app_state = app_state
     app.state.scheduler = scheduler
     app.state.monitor = monitor
+    app.state.network_components = {}   # net_id → started background tasks (networks 2..16)
     app.state.login_guard = {}   # per-client-IP login rate-limit buckets (SS3 / audit B8)
     # Added before audit/session below so the final ASGI order is Session → Audit → BodyLimit.
     # It therefore rejects before body parsing while the audit still records a 413 mutation.
@@ -418,6 +418,7 @@ def create_app(settings: Settings, state: AppState | None = None) -> FastAPI:
 
     from pi_gw_panel.api.routes import router
     app.include_router(router)
+    app.include_router(networks_router)
 
     if settings.static_dir and os.path.isdir(settings.static_dir):
         app.mount("/", SpaStaticFiles(directory=settings.static_dir, html=True), name="spa")

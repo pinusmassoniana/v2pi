@@ -4236,3 +4236,17 @@ def host_provision(state) -> NetResult:
     if stop_pd and pd is not None:
         _stop_pd(pd)
     return result
+
+
+def retire_network(state, net_id: int) -> list[str]:
+    """Take a deleted network's segment off the host: the addresses and the VLAN link the panel
+    put there for it. Returns a reason per thing not proven gone (each stays on its ledger)."""
+    scoped = root_store(state).scoped(net_id)
+    run = getattr(state.net, "_run", None)
+    if run is None:                 # a backend with no host seam put nothing on the host
+        return []
+    return clear_managed_addresses(scoped, run=run) + clear_managed_link(scoped, run=run)
+
+
+def root_store(state):
+    return (getattr(state, "root", None) or state).store

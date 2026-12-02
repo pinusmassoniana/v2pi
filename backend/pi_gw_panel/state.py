@@ -205,3 +205,25 @@ def build_network_view(state: AppState, net_id: int) -> AppState:
     from pi_gw_panel.api.routes import rw_start_guard
     view.supervisor.set_start_guard(lambda: rw_start_guard(view))
     return view
+
+
+def add_network(state: AppState, net_id: int) -> AppState:
+    """Give a just-created network its view (its own xray runtime) on the root state."""
+    root = root_of(state)
+    view = build_network_view(root, net_id)
+    root.views[net_id] = view
+    return view
+
+
+def remove_network(state: AppState, net_id: int) -> None:
+    """Stop and drop a network's view; its background tasks are the caller's to stop first."""
+    view = root_of(state).views.pop(net_id, None)
+    if view is None:
+        return
+    for resource in (view.supervisor, view.stats_client):
+        close = getattr(resource, "close", None) or getattr(resource, "stop", None)
+        try:
+            if close:
+                close()
+        except Exception:
+            logger.warning("failed to close network %s runtime", net_id, exc_info=True)
