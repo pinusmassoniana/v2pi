@@ -48,6 +48,8 @@ def _rw_inbound(store) -> dict | None:
     raise here means hand-edited/restored state — degrade to "feature off" instead of blocking
     every apply: a malformed remote-access setting must not be able to keep the tunnel down."""
     from pi_gw_panel import rw_inbound as rw
+    if getattr(store, "net_id", 1) != 1:
+        return None          # remote access lives in network 1's xray only
     try:
         return rw.resolve(store)
     except ValueError as exc:
@@ -61,13 +63,13 @@ def _resolve_routing(store) -> tuple:
     return store.get_routing(), (store.get_setting("routing_default_action") or "proxy")
 
 
-def _resolve_stats(store) -> dict | None:
+def _resolve_stats(store, settings: Settings | None = None) -> dict | None:
     """xray StatsService config when `stats_enabled` (default on), else None
     (→ build_config emits no stats block)."""
     if (store.get_setting("stats_enabled") or SETTINGS_DEFAULTS["stats_enabled"]) != "1":
         return None
     port = store.get_setting("stats_api_port") or SETTINGS_DEFAULTS["stats_api_port"]
-    return {"api_port": int(port)}
+    return {"api_port": int(port) + (settings.stats_port_offset if settings else 0)}
 
 
 @dataclass
@@ -274,6 +276,10 @@ def apply_net(settings: Settings, net, store=None) -> NetResult:
     apply already: `apply_node` rolls the config back and fails closed, the route rollback guards
     and reports, `sync_net`'s callers answer 502.
     """
+    if settings.net_id != 1:
+        # ponytail: the host ruleset still renders one segment; another network's apply must not
+        # overwrite network 1's rules. Replaced by the multi-segment gateway plan.
+        return NetResult(ok=True)
     if store is None:
         plan = NetPlan.from_settings(settings)
     else:
@@ -312,6 +318,10 @@ def stop_net(settings: Settings, net, store=None) -> NetResult:
     backend CONFIRMS the teardown — `_record_enforcement` is reached with `ok` — never on the
     intention to attempt one.
     """
+    if settings.net_id != 1:
+        # ponytail: the host ruleset still renders one segment; another network's apply must not
+        # overwrite network 1's rules. Replaced by the multi-segment gateway plan.
+        return NetResult(ok=True)
     if _kill_switch_on(store):
         if not hasattr(net, "apply_guard"):
             return _record_enforcement(
@@ -453,7 +463,7 @@ def build_node_config(node: Node, settings: Settings, store=None) -> dict:
         explicit = profile is not None and profile.id == node.tuning_profile_id
         routing = _resolve_routing(store)
         tunneled = _tunneled_fetch(store)
-        stats = _resolve_stats(store)
+        stats = _resolve_stats(store, settings)
         dns_intercept = _dns_intercept(store)
         cf_keep = _cf_tunnel_keep_ip(store)
         tailnet = _tailnet_failopen(store)

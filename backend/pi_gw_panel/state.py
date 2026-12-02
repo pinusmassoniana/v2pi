@@ -1,7 +1,7 @@
 import os
 import logging
-from dataclasses import dataclass
-from pi_gw_panel.config import Settings, SETTINGS_DEFAULTS, safe_int
+from dataclasses import dataclass, field, replace
+from pi_gw_panel.config import Settings, SETTINGS_DEFAULTS, net_settings, safe_int
 from pi_gw_panel.nodes.store import NodeStore
 from pi_gw_panel.xray_supervisor.supervisor import XraySupervisor
 from pi_gw_panel.db import connect, init_schema
@@ -29,9 +29,28 @@ class AppState:
     dnsmasq: object | None = None   # DnsmasqSupervisor (segment DHCP + IPv6 RA)
     pd_client: object | None = None # DHCPv6-PD client (odhcp6c) — auto-prefix mode
     provision_result: object | None = None  # last host_provision NetResult; /api/ready fails closed
+    # Client networks other than 1, each an AppState view: its own settings (ports/paths),
+    # scoped store and xray runtime; `net`, `dnsmasq` and `pd_client` are shared objects.
+    views: dict = field(default_factory=dict)
+
+    def network(self, net_id: int) -> "AppState":
+        """The state as seen by client network `net_id` (network 1 is this object)."""
+        return self if net_id == 1 else self.views[net_id]
+
+    def network_ids(self) -> list[int]:
+        return [1, *sorted(self.views)]
 
     def close(self) -> None:
         """Release non-task resources after all background owners have stopped."""
+        for view in self.views.values():
+            for resource in (view.supervisor, view.stats_client):
+                close = getattr(resource, "close", None) or getattr(resource, "stop", None)
+                try:
+                    if close:
+                        close()
+                except Exception:
+                    logger.warning("failed to close network %s runtime", view.store.net_id,
+                                   exc_info=True)
         for name, resource in (
                 ("supervisor", self.supervisor),
                 ("stats client", self.stats_client),
@@ -62,11 +81,46 @@ def build_state(settings: Settings, net: object | None = None) -> AppState:
     if net is None:
         from pi_gw_panel.net_control.factory import select_backend
         net = select_backend(settings)
+    # The panel owns the host gateway's DHCP + IPv6 RA via its own supervised dnsmasq, and (in
+    # `auto` mode) a DHCPv6-PD client. Constructed always; only *applied* by host_provision on
+    # the linux backend (dev/CI never spawns them — host_provision early-returns on DryRun).
+    from pi_gw_panel.net_control.dnsmasq_supervisor import DnsmasqSupervisor
+    from pi_gw_panel.net_control.pd_client import PdClient
+    dnsmasq = DnsmasqSupervisor(settings.dnsmasq_bin, os.path.join(settings.data_dir, "dnsmasq.conf"))
+    pd_client = PdClient(settings.mgmt_iface, os.path.join(settings.data_dir, "odhcp6c.sh"))
+
+    rt = _build_runtime(settings, store, net)
+    state = AppState(
+        settings=settings,
+        store=store,
+        net=net,
+        xray_bin=settings.xray_bin,
+        **rt,
+        dnsmasq=dnsmasq,
+        pd_client=pd_client,
+    )
+    # No xray may be spawned on a config that grants remote access the store has revoked — not
+    # by a route, and not by the liveness watchdog, which respawns a crashed process with a plain
+    # supervisor.start() and answers to no request handler. Wired here (imported lazily: routes
+    # imports this module) because the guard needs the finished state, and the supervisor is the
+    # one place every start goes through.
+    from pi_gw_panel.api.routes import rw_start_guard
+    state.supervisor.set_start_guard(lambda: rw_start_guard(state))
+    for (net_id,) in store.transaction().execute(
+            "SELECT id FROM networks WHERE id > 1 ORDER BY id").fetchall():
+        state.views[net_id] = build_network_view(state, net_id)
+    return state
+
+
+def _build_runtime(settings: Settings, store: NodeStore, net: object) -> dict:
+    """One xray runtime (supervisor, stats, routing, traffic recorder) for `settings`'s network,
+    reading and writing through `store` (already scoped to that network)."""
     # Stats client → sampler for the live traffic graph. The channel is built lazily
     # on first query, so constructing this touches no network (safe in tests).
     # safe-int so a corrupt cosmetic setting (e.g. from a bad restore) can't block boot (audit P2)
     port = safe_int(store.get_setting("stats_api_port"),
                     int(SETTINGS_DEFAULTS["stats_api_port"]), "stats_api_port")
+    port += settings.stats_port_offset
     stats_client = StatsClient(f"127.0.0.1:{port}")
     # A5: the same loopback api inbound, asked a different question. Lazy channel as well.
     routing_client = RoutingClient(f"127.0.0.1:{port}")
@@ -89,14 +143,6 @@ def build_state(settings: Settings, net: object | None = None) -> AppState:
     # listens, and waiting the full budget there would slow every test apply.
     ready = _xray_listening if type(net).__name__ == "LinuxBackend" else None
     supervisor = XraySupervisor(settings.xray_bin, settings.config_path, ready_check=ready)
-    # The panel owns the host gateway's DHCP + IPv6 RA via its own supervised dnsmasq, and (in
-    # `auto` mode) a DHCPv6-PD client. Constructed always; only *applied* by host_provision on
-    # the linux backend (dev/CI never spawns them — host_provision early-returns on DryRun).
-    from pi_gw_panel.net_control.dnsmasq_supervisor import DnsmasqSupervisor
-    from pi_gw_panel.net_control.pd_client import PdClient
-    dnsmasq = DnsmasqSupervisor(settings.dnsmasq_bin, os.path.join(settings.data_dir, "dnsmasq.conf"))
-    pd_client = PdClient(settings.mgmt_iface, os.path.join(settings.data_dir, "odhcp6c.sh"))
-
     def _add_data_used(up_delta: int, down_delta: int) -> None:
         """Durably accumulate proxy bytes so "data used" survives an xray restart (audit F)."""
         with store.transaction():
@@ -134,25 +180,18 @@ def build_state(settings: Settings, net: object | None = None) -> AppState:
         # the total together (audit FIX-E-1) instead of as two independent writes.
         transaction=store.transaction,
     )
-    state = AppState(
-        settings=settings,
-        store=store,
-        supervisor=supervisor,
-        net=net,
-        xray_bin=settings.xray_bin,
-        stats_client=stats_client,
-        routing_client=routing_client,
-        sampler=sampler,
-        history=history,
-        recorder=recorder,
-        dnsmasq=dnsmasq,
-        pd_client=pd_client,
-    )
-    # No xray may be spawned on a config that grants remote access the store has revoked — not
-    # by a route, and not by the liveness watchdog, which respawns a crashed process with a plain
-    # supervisor.start() and answers to no request handler. Wired here (imported lazily: routes
-    # imports this module) because the guard needs the finished state, and the supervisor is the
-    # one place every start goes through.
+    return {"supervisor": supervisor, "stats_client": stats_client,
+            "routing_client": routing_client, "sampler": sampler, "history": history,
+            "recorder": recorder}
+
+
+def build_network_view(state: AppState, net_id: int) -> AppState:
+    """An AppState view for client network `net_id` with its own xray runtime."""
+    settings = net_settings(state.settings, net_id)
+    settings.ensure_dirs()
+    store = state.store.scoped(net_id)
+    view = replace(state, settings=settings, store=store, views={},
+                   **_build_runtime(settings, store, state.net))
     from pi_gw_panel.api.routes import rw_start_guard
-    state.supervisor.set_start_guard(lambda: rw_start_guard(state))
-    return state
+    view.supervisor.set_start_guard(lambda: rw_start_guard(view))
+    return view

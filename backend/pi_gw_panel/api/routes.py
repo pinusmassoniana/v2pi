@@ -63,6 +63,7 @@ from pi_gw_panel.xray_config.builder import (build_config, rw_inbound_block, rw_
 from pi_gw_panel.xray_config.validate import (ConfigManager, config_digest,
                                               explain_xray_error, validate_config)
 from pi_gw_panel.config import (NET_CROSS_FIELD_KEYS, SETTINGS_DEFAULTS, check_change_safe,
+                                network_reserved_ports,
                                 safe_int, validate_net_settings, validate_setting_values)
 from pi_gw_panel.subs.inject import build_request, default_injection, host_tokens
 from pi_gw_panel.subs import service
@@ -1719,7 +1720,7 @@ def _validate_settings(state, data: dict) -> None:
     """
     try:
         validate_setting_values(
-            data, reserved_ports=(state.settings.tproxy_port, state.settings.local_proxy_port))
+            data, reserved_ports=network_reserved_ports(state.settings))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 

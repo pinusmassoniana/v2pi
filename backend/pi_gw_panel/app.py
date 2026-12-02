@@ -252,8 +252,19 @@ def create_app(settings: Settings, state: AppState | None = None) -> FastAPI:
                 res = reapply_active_node(app_state)
                 if res is not None and not res.ok:
                     logging.getLogger("pi_gw_panel").warning("boot reapply failed: %s", res.error)
+                view_components = []
+                for net_id in app_state.network_ids()[1:]:
+                    view = app_state.network(net_id)
+                    res = reapply_active_node(view)
+                    if res is not None and not res.ok:
+                        logging.getLogger("pi_gw_panel").warning(
+                            "boot reapply failed in network %s: %s", net_id, res.error)
+                    # Remote access lives in network 1, so its revocation reconcile does too.
+                    view_components += [LivenessLoop(view, reconcile=lambda _state: True),
+                                        view.recorder]
                 for component in (scheduler, monitor, liveness, backup_scheduler,
-                                  update_scheduler, device_sampler, app_state.recorder):
+                                  update_scheduler, device_sampler, app_state.recorder,
+                                  *view_components):
                     if component is None:
                         continue
                     owned.append(component)

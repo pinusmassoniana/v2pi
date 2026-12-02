@@ -3,7 +3,7 @@ import ipaddress
 import os
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 _log = logging.getLogger(__name__)
@@ -73,6 +73,9 @@ class Settings:
     static_dir: str = ""
     local_proxy_port: int = 10808  # gated 127.0.0.1 http inbound for tunneled sub-fetch
     base_dir: str = ""
+    # Which client network this Settings describes (see net_settings); 1 = the original one.
+    net_id: int = 1
+    stats_port_offset: int = 0     # added to the stored stats_api_port for this network's xray
 
     def __post_init__(self) -> None:
         if self.base_dir:
@@ -178,6 +181,32 @@ class Settings:
     @property
     def app_log(self) -> str:
         return os.path.join(self.data_dir, "app.log")
+
+
+MAX_NETWORKS = 16
+
+
+def network_reserved_ports(settings: Settings) -> tuple[int, ...]:
+    """Every tproxy and sub-fetch port any of the MAX_NETWORKS networks can listen on."""
+    return tuple(p for k in range(MAX_NETWORKS) for p in (
+        settings.tproxy_port + 10 * k, settings.tproxy_port6 + 10 * k,
+        settings.local_proxy_port + k))
+
+
+def net_settings(settings: Settings, net_id: int) -> Settings:
+    """Settings for client network `net_id`: its own tproxy ports, marks, policy table,
+    sub-fetch port, stats offset and xray config paths. Network 1 keeps today's exact values."""
+    if net_id == 1:
+        return settings
+    k = net_id - 1
+    xray_dir = os.path.join(settings.data_dir, f"net{net_id}")
+    return replace(
+        settings, net_id=net_id,
+        tproxy_port=settings.tproxy_port + 10 * k, tproxy_port6=settings.tproxy_port6 + 10 * k,
+        fwmark=settings.fwmark + k, table=settings.table + k,
+        local_proxy_port=settings.local_proxy_port + k, stats_port_offset=10 * k,
+        config_path=os.path.join(xray_dir, "xray.json"),
+        lastgood_path=os.path.join(xray_dir, "xray.lastgood.json"))
 
 
 # Global non-tuning settings live in the SQLite `settings` k/v table (string values).
@@ -494,7 +523,8 @@ def validate_setting_values(data: Mapping[str, Any], *, reserved_ports: tuple[in
         if key == "stats_api_port":
             if not low <= number <= high:
                 raise ValueError("stats_api_port must be 1..65535")
-            if number in reserved_ports:
+            # Network k's xray listens on stats_api_port + 10k, so every one of those must miss.
+            if any(number + 10 * k in reserved_ports for k in range(MAX_NETWORKS)):
                 raise ValueError("stats_api_port collides with a system port")
             continue
         if number < low:
