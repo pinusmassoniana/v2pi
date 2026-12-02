@@ -463,6 +463,11 @@ def _profile_dict(profile: TuningProfile) -> dict:
 
 def _put_setting(conn, key: str, value: str) -> None:
     """Restore-side write, routed like NodeStore.set_setting for network 1."""
+    if key == "lan_access_enabled":
+        if value == "1":
+            conn.execute("INSERT OR IGNORE INTO network_access(src, dst) VALUES(1, 'lan')")
+        else:
+            conn.execute("DELETE FROM network_access WHERE src = 1 AND dst = 'lan'")
     if key in NETWORK_KEYS:
         conn.execute("INSERT INTO network_settings(network_id,key,value) VALUES(1,?,?) "
                      "ON CONFLICT(network_id,key) DO UPDATE SET value=excluded.value", (key, value))

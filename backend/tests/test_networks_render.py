@@ -1,0 +1,141 @@
+from pi_gw_panel.net_control.plan import NetPlan
+from pi_gw_panel.net_control.render import render_dnsmasq, render_nft, render_nft6
+
+
+def _plan(net_id=1, iface="eth0.2", ip="192.168.10.2", **kw):
+    k = net_id - 1
+    base = dict(
+        tproxy_port=52345 + 10 * k, fwmark=0x40 + k, egress_mark=0x80, table=100 + k,
+        segment_iface=iface, segment_ip=ip,
+        dhcp_start=ip.rsplit(".", 1)[0] + ".30", dhcp_end=ip.rsplit(".", 1)[0] + ".200",
+        dhcp_lease="12h", client_dns="1.1.1.1", tproxy_port6=52346 + 10 * k,
+        mgmt_iface="eth0", mgmt_ip="192.168.1.120", net_id=net_id)
+    base.update(kw)
+    return NetPlan(**base)
+
+
+def _two(peer_kw=None, **kw):
+    peer = _plan(2, "eth0.3", "192.168.20.2", **(peer_kw or {}))
+    return _plan(1, peers=(peer,), **kw)
+
+
+def test_no_peers_render_is_unchanged():
+    single = _plan(lan_access=True, kill_switch=True)
+    assert "ct state" not in render_nft(single)
+    assert "chain input" not in render_nft(single)
+    assert "set:n" not in render_dnsmasq(single)
+
+
+def test_peer_gets_own_tproxy_and_mark():
+    text = render_nft(_two())
+    assert 'iifname "eth0.2" meta l4proto { tcp, udp } meta mark set 0x40 tproxy ip to :52345 accept' in text
+    assert 'iifname "eth0.3" meta l4proto { tcp, udp } meta mark set 0x41 tproxy ip to :52355 accept' in text
+    assert text.count("meta mark 0x80 return") == 1
+
+
+def test_peer_tunnel_down_has_no_tproxy():
+    text = render_nft(_two({"tunnel_up": False}))
+    assert ":52355" not in text and ":52345" in text
+    # network 1 down (guard render) while the peer is up keeps the peer's redirect
+    guard = render_nft(_two(), tunnel_up=False)
+    assert ":52345" not in guard and ":52355" in guard
+
+
+def test_access_pairs_render_drops_only_for_denied_directions():
+    text = render_nft(_two({"access": frozenset()}, access=frozenset({"2"})))
+    assert 'iifname "eth0.3" oifname "eth0.2" drop' in text
+    assert 'iifname "eth0.2" oifname "eth0.3" drop' not in text
+    assert text.index("ct state established,related accept") < text.index('oifname "eth0.2" drop')
+
+
+def test_lan_denied_peer_gets_lan_drop_and_no_masquerade():
+    text = render_nft(_two({"access": frozenset()}, access=frozenset({"lan"}), lan_access=True))
+    assert 'iifname "eth0.3" ip daddr 192.168.1.0/24 drop' in text
+    assert 'iifname "eth0.2" ip daddr 192.168.1.0/24 drop' not in text
+    assert "ip saddr 192.168.10.0/24 ip daddr 192.168.1.0/24" in text
+    assert "ip saddr 192.168.20.0/24" not in text
+
+
+def test_gateway_access_off_renders_input_chain():
+    text = render_nft(_two({"gateway_access": False}))
+    chain = text[text.index("chain input"):]
+    assert "type filter hook input priority filter; policy accept;" in chain
+    assert 'iifname "eth0.3" meta mark 0x41 accept' in chain
+    assert 'iifname "eth0.3" udp dport { 53, 67 } accept' in chain
+    assert chain.rstrip().split("\n").count('        iifname "eth0.3" drop') == 1
+    assert 'iifname "eth0.2" drop' not in chain
+    v6 = render_nft6(_two({"gateway_access": False}))
+    assert 'iifname "eth0.3" udp dport 547 accept' in v6 and 'iifname "eth0.3" drop' in v6
+
+
+def test_dnsmasq_tags_each_segment():
+    text = render_dnsmasq(_two(reservations=(("aa:bb:cc:dd:ee:01", "192.168.20.50", "tv"),),
+                               peer_kw={"reservations": (("aa:bb:cc:dd:ee:01", "192.168.20.50", "tv"),)}))
+    assert "interface=eth0.2\n" in text and "interface=eth0.3\n" in text
+    assert "dhcp-range=set:n1,192.168.10.30,192.168.10.200,12h" in text
+    assert "dhcp-range=set:n2,192.168.20.30,192.168.20.200,12h" in text
+    assert "dhcp-option=tag:n2,3,192.168.20.2" in text
+    assert text.count("dhcp-host=aa:bb:cc:dd:ee:01,192.168.20.50,tv") == 1
+
+
+import pytest
+from conftest import _build_dryrun_state
+
+from pi_gw_panel.db import connect, init_schema
+
+
+@pytest.fixture
+def gw(settings, stub_xray):
+    conn = connect(settings.db_path)
+    init_schema(conn)
+    conn.execute("INSERT INTO networks(id, name, vlan_id, iface) VALUES(2, 'B', 3, 'eth0.3')")
+    conn.close()
+    state = _build_dryrun_state(settings, stub_xray)
+    v2 = state.network(2)
+    v2.store.set_setting("segment_iface", "eth0.3")
+    v2.store.set_setting("segment_ip", "192.168.20.2")
+    v2.store.set_setting("dhcp_start", "192.168.20.30")
+    v2.store.set_setting("dhcp_end", "192.168.20.200")
+    yield state
+    for nid in state.network_ids():
+        state.network(nid).supervisor.stop()
+    state.close()
+
+
+def test_lan_access_setting_mirrors_matrix(gw):
+    rows = lambda: {tuple(r) for r in gw.store.transaction().execute(
+        "SELECT src, dst FROM network_access").fetchall()}
+    assert (1, "lan") in rows()
+    gw.store.set_setting("lan_access_enabled", "0")
+    assert (1, "lan") not in rows()
+    gw.network(2).store.set_setting("lan_access_enabled", "1")
+    assert (2, "lan") in rows()
+
+
+def test_from_store_reads_matrix_and_gateway_flag(gw):
+    from pi_gw_panel.net_control.plan import NetPlan
+    gw.store.transaction().execute("INSERT INTO network_access(src, dst) VALUES(1, '2')")
+    p1 = NetPlan.from_store(gw.store, gw.settings)
+    p2 = NetPlan.from_store(gw.network(2).store, gw.network(2).settings)
+    assert p1.access == frozenset({"lan", "2"}) and p1.lan_access and p1.gateway_access
+    assert p2.access == frozenset() and not p2.lan_access and not p2.gateway_access
+    assert (p2.net_id, p2.segment_iface, p2.tproxy_port) == (2, "eth0.3", 52355)
+
+
+def test_peer_plans_follow_intent_and_skip_unaddressed(gw, settings):
+    from pi_gw_panel.net_control.plan import peer_plans
+    assert [p.tunnel_up for p in peer_plans(settings, gw.store)] == [False]
+    gw.network(2).store.set_setting("active_node_id", "5")
+    assert [p.tunnel_up for p in peer_plans(settings, gw.store)] == [True]
+    gw.network(2).store.set_setting("segment_ip", "")
+    assert peer_plans(settings, gw.store) == ()
+
+
+def test_net2_apply_installs_the_gateway_ruleset(gw):
+    from pi_gw_panel.controller import apply_net
+    v2 = gw.network(2)
+    v2.store.set_setting("active_node_id", "5")
+    res = apply_net(v2.settings, v2.net, v2.store)
+    assert res.ok, res.error
+    assert "tproxy ip to :52355" in gw.net.applied[-1]
+    assert 'iifname "eth0.3" drop' in gw.net.applied[-1]       # off the gateway by default

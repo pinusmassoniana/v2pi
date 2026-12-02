@@ -3,7 +3,7 @@ import logging
 import os
 import subprocess
 
-from pi_gw_panel.config import safe_int
+from pi_gw_panel.config import MAX_NETWORKS, safe_int
 from pi_gw_panel.net_control.plan import NetPlan, NetResult, net24
 from pi_gw_panel.net_control.render import render_nft, render_nft6
 
@@ -53,6 +53,28 @@ def _lan_forward_rules(seg_if: str, lan_if: str, lan_cidr: str) -> list[list[str
         [IPTABLES_CHAIN, "-i", lan_if, "-o", seg_if,
          "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"],
     ]
+
+
+def _forward_accepts(plan: NetPlan, lan: str) -> list[list[str]]:
+    """The DOCKER-USER accepts the plan's allowed paths need (Docker's FORWARD policy is DROP):
+    segment → home LAN, and with several networks every allowed segment → segment pair. The nft
+    table enforces the matrix; these only stop Docker's policy from blocking what it allows."""
+    if not plan.peers:
+        return _lan_forward_rules(plan.segment_iface, plan.mgmt_iface, lan) if plan.lan_access else []
+    segs = [plan, *plan.peers]
+    rules: list[list[str]] = []
+    for seg in segs:
+        if "lan" in seg.access:
+            rules += _lan_forward_rules(seg.segment_iface, plan.mgmt_iface, lan)
+        for other in segs:
+            dst = net24(other.segment_ip)
+            if other is not seg and str(other.net_id) in seg.access and dst:
+                rules += [
+                    [IPTABLES_CHAIN, "-i", seg.segment_iface, "-o", other.segment_iface,
+                     "-d", dst, "-j", "ACCEPT"],
+                    [IPTABLES_CHAIN, "-i", other.segment_iface, "-o", seg.segment_iface,
+                     "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"]]
+    return rules
 
 
 def _run(cmd: list[str], input: str | None = None,
@@ -163,7 +185,11 @@ class LinuxBackend:
                 failures = self._remove_v6_policy_routing(plan.fwmark, plan.table)
                 if failures:
                     raise RuntimeError("; ".join(failures))
-            forwarding_error = self._ensure_forward(ipv6=plan.ipv6_enabled)
+            failures = self._sync_peer_routing(plan)
+            if failures:
+                raise RuntimeError("; ".join(failures))
+            forwarding_error = self._ensure_forward(
+                ipv6=plan.ipv6_enabled or any(p.ipv6_enabled for p in plan.peers))
             if forwarding_error:
                 raise RuntimeError(forwarding_error)
             lan_warning = self._apply_lan_access(plan)
@@ -174,6 +200,27 @@ class LinuxBackend:
                 plan, nft_text, (getattr(exc, "stderr", None) or str(exc)).strip())
         except RuntimeError as exc:
             return self._failed_apply(plan, nft_text, str(exc))
+
+    def _sync_peer_routing(self, plan: NetPlan) -> list[str]:
+        """Each other network's policy routing follows its own tunnel: its mark → its table → lo
+        while it is up, removed while it is down. Returns what could not be removed."""
+        failures: list[str] = []
+        for peer in plan.peers:
+            fw, tbl = f"0x{peer.fwmark:x}", str(peer.table)
+            if not peer.tunnel_up:
+                failures += self._remove_policy_routing(peer.fwmark, peer.table)
+                continue
+            self._delete_policy_rules(["ip"], fw, tbl)
+            self._run(["ip", "rule", "add", "fwmark", fw, "lookup", tbl])
+            self._run(["ip", "route", "replace", "local", "default", "dev", "lo", "table", tbl])
+            if peer.ipv6_enabled:
+                self._delete_policy_rules(["ip", "-6"], fw, tbl)
+                self._run(["ip", "-6", "rule", "add", "fwmark", fw, "lookup", tbl])
+                self._run(["ip", "-6", "route", "replace", "local", "default", "dev", "lo",
+                           "table", tbl])
+            else:
+                failures += self._remove_v6_policy_routing(peer.fwmark, peer.table)
+        return failures
 
     def _failed_apply(self, plan: NetPlan, nft_text: str, error: str) -> NetResult:
         """Roll a half-applied tproxy back to the fail-closed guard before reporting failure.
@@ -198,6 +245,7 @@ class LinuxBackend:
         try:
             self._run(["nft", "-f", "-"], input=nft_text)
             failures = self._remove_policy_routing(plan.fwmark, plan.table)
+            failures += self._sync_peer_routing(plan)
             if failures:
                 raise RuntimeError("; ".join(failures))
             # LAN access is independent of tunnel state; it is also secondary, so a failure to
@@ -220,7 +268,9 @@ class LinuxBackend:
         failed: list[str] = []
         self._del_table(failed, "ip")
         self._del_table(failed, "ip6")
-        failed.extend(self._remove_policy_routing(self.settings.fwmark, self.settings.table))
+        for k in range(MAX_NETWORKS):      # every network's policy routing, not only network 1's
+            failed.extend(self._remove_policy_routing(self.settings.fwmark + k,
+                                                      self.settings.table + k))
         self._remove_lan_chain(failed)
         if failed:
             return NetResult(ok=False, error="teardown incomplete: " + "; ".join(failed))
@@ -366,10 +416,10 @@ class LinuxBackend:
         lan = net24(plan.mgmt_ip)
         if not lan or not plan.segment_iface or not plan.mgmt_iface:
             return ""
-        if not plan.lan_access:
+        rules = _forward_accepts(plan, lan)
+        if not rules:
             self._remove_lan_chain([])      # best-effort; a missing DOCKER-USER is fine here
             return ""
-        rules = _lan_forward_rules(plan.segment_iface, plan.mgmt_iface, lan)
         try:
             # The chain may already exist. The following flush is authoritative and will still
             # fail if creation was denied, so ignoring only this idempotent create is safe.

@@ -115,6 +115,74 @@ def _accounting(plan: NetPlan) -> tuple[str, str]:
     return "".join(declarations), chains
 
 
+def _multi(plan: NetPlan) -> bool:
+    """Several networks (or a network shut out of the gateway itself) need the gateway render;
+    the plain single-network render stays byte-for-byte what it has always been."""
+    return bool(plan.peers) or not plan.gateway_access
+
+
+def _segments(plan: NetPlan, tunnel_up: bool) -> list[tuple[NetPlan, bool]]:
+    """Every network's plan with whether its tunnel is up: network 1 from the caller's mode,
+    the peers from their own state."""
+    return [(plan, tunnel_up), *((peer, peer.tunnel_up) for peer in plan.peers)]
+
+
+def _render_nft_gateway(plan: NetPlan, tunnel_up: bool) -> str:
+    """The one v4 table for several client networks: per-network tproxy, kill-switch and access
+    matrix (directional; replies always pass), LAN masquerade, and an input chain for networks
+    that may not reach the Pi itself."""
+    segs = _segments(plan, tunnel_up)
+    lan = net24(plan.mgmt_ip)
+    private = "{ 127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 }"
+    counters, accounting = _accounting(plan)
+    pre = [f"        meta mark 0x{plan.egress_mark:x} return\n",
+           f"        ip daddr {private} return\n"]
+    fwd, post, inp = [], [], []
+    for seg, up in segs:
+        iif, seg_net = _iif(seg), net24(seg.segment_ip)
+        if up:
+            dhcp_dst = f"{seg_net}, 255.255.255.255" if seg_net else "255.255.255.255"
+            pre.append(f"        {iif} ip daddr {{ {dhcp_dst} }} udp dport {{ 67, 68 }} return\n")
+            pre.append(f"        {iif} meta l4proto {{ tcp, udp }} meta mark set 0x{seg.fwmark:x} "
+                       f"tproxy ip to :{seg.tproxy_port} accept\n")
+        if seg.kill_switch:
+            fwd.append(f"        {iif} ip daddr != {private} drop\n")
+        for other, _ in segs:
+            if other is not seg and str(other.net_id) not in seg.access:
+                fwd.append(f'        {iif} oifname "{other.segment_iface}" drop\n')
+        if "lan" in seg.access:
+            if seg_net and lan:
+                post.append(f'        ip saddr {seg_net} ip daddr {lan} oifname "{plan.mgmt_iface}" '
+                            f"masquerade\n")
+        elif lan:
+            fwd.append(f"        {iif} ip daddr {lan} drop\n")
+        if not seg.gateway_access:
+            inp += [f"        {iif} meta mark 0x{seg.fwmark:x} accept\n",
+                    f"        {iif} udp dport {{ 53, 67 }} accept\n",
+                    f"        {iif} tcp dport 53 accept\n",
+                    f"        {iif} ip protocol icmp accept\n",
+                    f"        {iif} drop\n"]
+    out = [counters]
+    if len(pre) > 2:
+        out.append("    chain prerouting {\n"
+                   "        type filter hook prerouting priority mangle; policy accept;\n"
+                   + "".join(pre) + "    }\n")
+    if fwd:
+        out.append("    chain forward {\n"
+                   "        type filter hook forward priority filter; policy accept;\n"
+                   "        ct state established,related accept\n" + "".join(fwd) + "    }\n")
+    if post:
+        out.append("    chain postrouting {\n"
+                   "        type nat hook postrouting priority srcnat; policy accept;\n"
+                   + "".join(post) + "    }\n")
+    if inp:
+        out.append("    chain input {\n"
+                   "        type filter hook input priority filter; policy accept;\n"
+                   "        ct state established,related accept\n" + "".join(inp) + "    }\n")
+    out.append(accounting)
+    return "table ip pi_gw_panel {\n" + "".join(out) + "}\n"
+
+
 def render_nft(plan: NetPlan, tunnel_up: bool = True) -> str:
     # Mark client TCP/UDP *arriving on the segment iface* with fwmark and tproxy to the
     # xray dokodemo port. The iifname scope keeps it to segment clients only — host-
@@ -142,6 +210,8 @@ def render_nft(plan: NetPlan, tunnel_up: bool = True) -> str:
     #
     # Every rule below is scoped by `_iif`, which is the configured segment interface alone except
     # while the segment is being MOVED between interfaces, when it names both — see `_iif`.
+    if _multi(plan):
+        return _render_nft_gateway(plan, tunnel_up)
     iif = _iif(plan)
     counters, accounting = _accounting(plan)
     forward = ""
@@ -203,6 +273,8 @@ def render_nft6(plan: NetPlan, tunnel_up: bool = True) -> str:
       (A foreign-RA L2 bypass never traverses this gateway — that case is detection-only.)
     - **tunnel down + kill-switch on** → fail-closed drop of client→global-v6 (the v1.8 leak-guard).
     - **tunnel down + kill-switch off** → empty (the v6 table is removed; clients fall back direct)."""
+    if _multi(plan):
+        return _render_nft6_gateway(plan, tunnel_up)
     local6, iif = _local6(plan), _iif(plan)
     drop = (f"        {iif} ip6 daddr != {local6} drop\n")
     forward = (f"    chain forward {{\n"
@@ -227,6 +299,42 @@ table ip6 pi_gw_panel {{
 {forward}}}
 """
     return ""
+
+
+def _render_nft6_gateway(plan: NetPlan, tunnel_up: bool) -> str:
+    """`render_nft6` for several networks: each segment gets exactly the single-network v6
+    treatment for its own mode, plus the input lock-out for networks off the gateway."""
+    pre, fwd, inp = [], [], []
+    for seg, up in _segments(plan, tunnel_up):
+        local6, iif = _local6(seg), _iif(seg)
+        if seg.ipv6_enabled and up:
+            pre.append(f"        {iif} ip6 daddr {local6} return\n"
+                       f"        {iif} udp dport {{ 546, 547 }} return\n"
+                       f"        {iif} meta l4proto {{ tcp, udp }} meta mark set 0x{seg.fwmark:x} "
+                       f"tproxy ip6 to :{seg.tproxy_port6} accept\n")
+        if seg.kill_switch or up:
+            fwd.append(f"        {iif} ip6 daddr != {local6} drop\n")
+        if not seg.gateway_access:
+            inp.append(f"        {iif} meta mark 0x{seg.fwmark:x} accept\n"
+                       f"        {iif} meta l4proto ipv6-icmp accept\n"
+                       f"        {iif} udp dport 547 accept\n"
+                       f"        {iif} drop\n")
+    if not (pre or fwd or inp):
+        return ""
+    out = []
+    if pre:
+        out.append("    chain prerouting {\n"
+                   "        type filter hook prerouting priority mangle; policy accept;\n"
+                   f"        meta mark 0x{plan.egress_mark:x} return\n" + "".join(pre) + "    }\n")
+    if fwd:
+        out.append("    chain forward {\n"
+                   "        type filter hook forward priority filter; policy accept;\n"
+                   "        ct state established,related accept\n" + "".join(fwd) + "    }\n")
+    if inp:
+        out.append("    chain input {\n"
+                   "        type filter hook input priority filter; policy accept;\n"
+                   "        ct state established,related accept\n" + "".join(inp) + "    }\n")
+    return "table ip6 pi_gw_panel {\n" + "".join(out) + "}\n"
 
 
 _DNSMASQ_FIELDS = ("segment_iface", "dnsmasq_leases", "dhcp_start", "dhcp_end", "dhcp_lease",
@@ -300,8 +408,32 @@ def applied_reservations(plan: NetPlan) -> list[tuple[str, str, str]]:
     return out
 
 
+def _render_dnsmasq_gateway(plan: NetPlan) -> str:
+    """One dnsmasq for every network: an interface per segment, and each segment's range and
+    options tagged so a client gets its own network's gateway and DNS."""
+    segs = [plan, *plan.peers]
+    out = "".join(f"interface={seg.segment_iface}\n" for seg in segs)
+    out += f"bind-interfaces\nport=0\ndhcp-leasefile={plan.dnsmasq_leases}\n"
+    for seg in segs:
+        _no_line_break(seg)
+        tag = f"n{seg.net_id}"
+        out += (f"dhcp-range=set:{tag},{seg.dhcp_start},{seg.dhcp_end},{seg.dhcp_lease}\n"
+                f"dhcp-option=tag:{tag},3,{seg.segment_ip}\n"
+                f"dhcp-option=tag:{tag},6,{seg.client_dns}\n")
+        for mac, ip, name in applied_reservations(seg):
+            out += f"dhcp-host={mac},{ip}" + (f",{name}\n" if name else "\n")
+        if seg.ipv6_enabled:
+            out += (f"enable-ra\n"
+                    f"dhcp-range=set:{tag},::,constructor:{seg.segment_iface},ra-stateless,64,"
+                    f"{seg.dhcp_lease}\n"
+                    f"dhcp-option=tag:{tag},option6:dns-server,[{seg.client_dns6}]\n")
+    return out
+
+
 def render_dnsmasq(plan: NetPlan) -> str:
     _no_line_break(plan)
+    if plan.peers:
+        return _render_dnsmasq_gateway(plan)
     # dnsmasq is the segment's DHCP (v4) + RA (v6) server — the panel's own supervised child
     # (router DHCP/RA is off on the VLAN). It hands clients the Pi as gateway and a public DNS
     # the tproxy rule above intercepts and carries through the tunnel (no RU-resolver leak).

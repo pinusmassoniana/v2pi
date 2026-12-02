@@ -314,6 +314,8 @@ class NodeStore:
 
     # --- settings (k/v) ---
     def set_setting(self, key: str, value: str) -> None:
+        if key == "lan_access_enabled":
+            self.set_access(self.net_id, "lan", value == "1")   # the matrix is the truth
         if key in NETWORK_KEYS:
             self._conn.execute(
                 "INSERT INTO network_settings(network_id, key, value) VALUES(?, ?, ?) "
@@ -324,6 +326,29 @@ class NodeStore:
                 "INSERT INTO settings(key, value) VALUES(?, ?) "
                 "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, value))
         self._conn.commit()
+
+    # --- client networks ---
+    def network_ids(self) -> list[int]:
+        return [r["id"] for r in self._conn.execute("SELECT id FROM networks ORDER BY id").fetchall()]
+
+    def get_access(self, net_id: int | None = None) -> frozenset:
+        """Destinations network `net_id` (default: this view's) may open: ids as text, "lan"."""
+        rows = self._conn.execute("SELECT dst FROM network_access WHERE src = ?",
+                                  (self.net_id if net_id is None else net_id,)).fetchall()
+        return frozenset(r["dst"] for r in rows)
+
+    def set_access(self, src: int, dst: str, allowed: bool) -> None:
+        if allowed:
+            self._conn.execute("INSERT OR IGNORE INTO network_access(src, dst) VALUES(?, ?)",
+                               (src, dst))
+        else:
+            self._conn.execute("DELETE FROM network_access WHERE src = ? AND dst = ?", (src, dst))
+        self._conn.commit()
+
+    def gateway_access(self) -> bool:
+        row = self._conn.execute("SELECT gateway_access FROM networks WHERE id = ?",
+                                 (self.net_id,)).fetchone()
+        return bool(row["gateway_access"]) if row else self.net_id == 1
 
     def get_setting(self, key: str) -> str | None:
         if key in NETWORK_KEYS:

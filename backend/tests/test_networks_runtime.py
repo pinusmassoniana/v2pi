@@ -95,8 +95,10 @@ def test_reapply_in_net2_never_touches_net1(state2, settings):
     assert not os.path.exists(settings.config_path)
     assert v2.supervisor.is_running() and not state2.supervisor.is_running()
     assert state2.store.get_setting("active_node_id") in (None, "")
-    # ponytail: the host ruleset is still single-network; net 2 must not overwrite net 1's.
-    assert state2.net.applied == applied_before
+    # The gateway ruleset is re-rendered: network 1 stays without tproxy (it is disconnected)
+    # and network 2, which has no segment address stored, renders nothing at all.
+    assert state2.net.applied[len(applied_before):]
+    assert all(":52345" not in r and ":52355" not in r for r in state2.net.applied)
 
 
 def test_failover_in_net2_applies_with_net2_runtime(state2, monkeypatch):

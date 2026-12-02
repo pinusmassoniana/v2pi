@@ -4,6 +4,7 @@ import os
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
+from dataclasses import field as dc_field
 from typing import Any
 
 _log = logging.getLogger(__name__)
@@ -76,6 +77,7 @@ class Settings:
     # Which client network this Settings describes (see net_settings); 1 = the original one.
     net_id: int = 1
     stats_port_offset: int = 0     # added to the stored stats_api_port for this network's xray
+    base: "Settings | None" = dc_field(default=None, compare=False, repr=False)  # network 1's
 
     def __post_init__(self) -> None:
         if self.base_dir:
@@ -201,7 +203,7 @@ def net_settings(settings: Settings, net_id: int) -> Settings:
     k = net_id - 1
     xray_dir = os.path.join(settings.data_dir, f"net{net_id}")
     return replace(
-        settings, net_id=net_id,
+        settings, net_id=net_id, base=settings,
         tproxy_port=settings.tproxy_port + 10 * k, tproxy_port6=settings.tproxy_port6 + 10 * k,
         fwmark=settings.fwmark + k, table=settings.table + k,
         local_proxy_port=settings.local_proxy_port + k, stats_port_offset=10 * k,

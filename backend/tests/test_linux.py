@@ -365,3 +365,53 @@ def test_provision_shell_outs_inherit_the_same_bound(monkeypatch):
     nsenter = fake.timeouts_for("nsenter")
     assert len(nsenter) == 2, "expected the systemctl probe and the nmcli reload"
     assert nsenter == [60, 60]
+
+
+# --- several client networks -------------------------------------------------------------------
+
+def _gateway_plan(peer_up=True, **peer_kw):
+    from dataclasses import replace
+
+    from pi_gw_panel.config import net_settings
+    base = Settings()
+    peer = replace(NetPlan.from_settings(net_settings(base, 2)), segment_iface="eth0.3",
+                   segment_ip="192.168.20.2", net_id=2, tunnel_up=peer_up, **peer_kw)
+    return replace(NetPlan.from_settings(base), peers=(peer,), access=frozenset({"lan", "2"}),
+                   lan_access=True)
+
+
+def test_peer_policy_routing_added_and_removed():
+    fake = FakeRun()
+    assert _backend(fake).apply_tproxy(_gateway_plan()).ok
+    assert ["ip", "rule", "add", "fwmark", "0x41", "lookup", "101"] in fake.cmds()
+    assert ["ip", "route", "replace", "local", "default", "dev", "lo", "table", "101"] in fake.cmds()
+    fake = FakeRun()
+    assert _backend(fake).apply_guard(_gateway_plan(peer_up=False)).ok
+    assert ["ip", "rule", "add", "fwmark", "0x41", "lookup", "101"] not in fake.cmds()
+    assert ["ip", "rule", "del", "fwmark", "0x41", "lookup", "101"] in fake.cmds()
+    # network 1 down, peer up: the guard keeps the peer's routing
+    fake = FakeRun()
+    assert _backend(fake).apply_guard(_gateway_plan()).ok
+    assert ["ip", "rule", "add", "fwmark", "0x41", "lookup", "101"] in fake.cmds()
+
+
+def test_iptables_accepts_allowed_pairs_only():
+    fake = FakeRun()
+    assert _backend(fake).apply_tproxy(_gateway_plan(access=frozenset())).ok
+    appended = [c[2:] for c in fake.cmds() if c[:2] == ["iptables", "-A"]]
+    assert ["PI_GW_PANEL", "-i", "eth0.2", "-o", "eth0.3", "-d", "192.168.20.0/24",
+            "-j", "ACCEPT"] in appended
+    assert ["PI_GW_PANEL", "-i", "eth0.2", "-o", "eth0", "-d", "192.168.1.0/24",
+            "-j", "ACCEPT"] in appended
+    assert not any(r[1:5] == ["-i", "eth0.3", "-o", "eth0.2"] and "ACCEPT" == r[-1]
+                   and "--ctstate" not in r for r in appended)
+    assert not any(r[1:3] == ["-i", "eth0.3"] and "-d" in r and r[r.index("-d") + 1] == "192.168.1.0/24"
+                   for r in appended)
+
+
+def test_teardown_clears_every_network_mark():
+    fake = FakeRun()
+    _backend(fake).teardown()
+    dels = [c for c in fake.cmds() if c[:3] == ["ip", "rule", "del"]]
+    assert ["ip", "rule", "del", "fwmark", "0x41", "lookup", "101"] in dels
+    assert ["ip", "rule", "del", "fwmark", "0x4f", "lookup", "115"] in dels

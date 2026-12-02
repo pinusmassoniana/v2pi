@@ -1,7 +1,7 @@
 import ipaddress
 import logging
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pi_gw_panel.config import Settings
 
 _log = logging.getLogger("pi_gw_panel")
@@ -69,6 +69,14 @@ class NetPlan:
     # each, and — B1 — one counter pair each in the nft ruleset. Empty is the steady state for a
     # gateway that has pinned nothing, and renders byte-for-byte what it rendered before.
     reservations: tuple[tuple[str, str, str], ...] = ()
+    # Several client networks. This plan is network `net_id`; network 1's plan carries the other
+    # networks' plans in `peers` and renders the one gateway ruleset for all of them. With no peers
+    # and gateway_access on, every render is byte-identical to the single-network one.
+    net_id: int = 1
+    tunnel_up: bool = True          # read for peers only: is that network's tunnel up
+    gateway_access: bool = True     # may this segment reach the Pi itself (panel, SSH, host services)
+    access: frozenset = frozenset() # destinations this segment may open: network ids as text, "lan"
+    peers: tuple = ()
 
     @classmethod
     def from_settings(cls, s: Settings) -> "NetPlan":
@@ -89,16 +97,48 @@ class NetPlan:
         (tproxy ports / marks / table) stay config-only; kill-switch + ipv6 from k/v flags."""
         ov = {k: (store.get_setting(k) or getattr(s, k)) for k in _EDITABLE}
         data_dir = getattr(s, "data_dir", ".")
+        multi = hasattr(store, "get_access")      # a real NodeStore, not a test double
+        if multi:
+            access = store.get_access()
+            net = {"net_id": store.net_id, "access": access, "lan_access": "lan" in access,
+                   "gateway_access": store.gateway_access(),
+                   "peers": peer_plans(s, store) if store.net_id == 1 else ()}
+        else:
+            net = {"lan_access": (store.get_setting("lan_access_enabled")
+                                  or ("1" if s.lan_access else "0")) == "1"}
         return cls(
             tproxy_port=s.tproxy_port, fwmark=s.fwmark, egress_mark=s.egress_mark,
             table=s.table, tproxy_port6=s.tproxy_port6,
             dnsmasq_leases=_abs_leases(s.dnsmasq_leases, data_dir), **ov,
             kill_switch=(store.get_setting("kill_switch_enabled") or "1") == "1",
             ipv6_enabled=(store.get_setting("ipv6_enabled") or "0") == "1",
-            lan_access=(store.get_setting("lan_access_enabled") or ("1" if s.lan_access else "0")) == "1",
             mgmt_iface=s.mgmt_iface, mgmt_ip=s.mgmt_ip,
             reservations=tuple((r.mac, r.ip, r.name) for r in _reservations(store)),
+            **net,
         )
+
+
+def peer_plans(s: Settings, store) -> tuple["NetPlan", ...]:
+    """Every other client network's plan, for network 1's gateway render.
+
+    A network whose own segment interface or address is not stored is skipped: `from_store` would
+    fill the gap from network 1's Settings and render rules for network 1's interface. A peer's
+    tunnel counts as up when it has an active node (intent).
+    ponytail: intent, not process state; a peer whose xray died keeps tproxy to a dead port (fails
+    closed) until the watchdog restarts it. Hand runtime state in if that window matters.
+    """
+    from pi_gw_panel.config import net_settings
+    root = s.base or s
+    out = []
+    for net_id in store.network_ids():
+        if net_id == 1:
+            continue
+        scoped = store.scoped(net_id)
+        if not (scoped.get_setting("segment_iface") and scoped.get_setting("segment_ip")):
+            continue
+        plan = NetPlan.from_store(scoped, net_settings(root, net_id))
+        out.append(replace(plan, tunnel_up=bool(scoped.get_setting("active_node_id"))))
+    return tuple(out)
 
 
 def _reservations(store):

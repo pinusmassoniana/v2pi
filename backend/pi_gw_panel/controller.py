@@ -8,7 +8,7 @@ from pi_gw_panel.xray_config.builder import build_config
 from pi_gw_panel.xray_config.tuning import resolve_profile
 from pi_gw_panel.xray_config.validate import ConfigManager
 from pi_gw_panel.xray_supervisor.supervisor import XraySupervisor
-from pi_gw_panel.net_control.plan import NetPlan, NetResult
+from pi_gw_panel.net_control.plan import NetPlan, NetResult, peer_plans
 
 # Serializes everything that mutates the live xray + net state (config write, supervisor
 # reload, tproxy apply/teardown). Re-entrant so a route that already holds it can call
@@ -277,9 +277,7 @@ def apply_net(settings: Settings, net, store=None) -> NetResult:
     and reports, `sync_net`'s callers answer 502.
     """
     if settings.net_id != 1:
-        # ponytail: the host ruleset still renders one segment; another network's apply must not
-        # overwrite network 1's rules. Replaced by the multi-segment gateway plan.
-        return NetResult(ok=True)
+        return _sync_gateway(settings, net, store)
     if store is None:
         plan = NetPlan.from_settings(settings)
     else:
@@ -288,6 +286,26 @@ def apply_net(settings: Settings, net, store=None) -> NetResult:
         except EnforcementCoverUnknown as exc:
             return _refuse_enforcement(net, str(exc), store)
     return _call_net(net, "apply_tproxy", plan, wan_blocked=False, store=store)
+
+
+def _has_peers(settings: Settings, store) -> bool:
+    if not hasattr(store, "network_ids"):
+        return False
+    try:
+        return bool(peer_plans(settings, store))
+    except Exception:
+        logger.warning("could not read the other client networks", exc_info=True)
+        return False
+
+
+def _sync_gateway(settings: Settings, net, store) -> NetResult:
+    """A change in network 2..16 re-renders the ONE gateway ruleset, which is network 1's plan
+    carrying every network as a peer. Network 1's mode comes from its intent (an active node
+    means its tunnel is up), the same reading the peers get."""
+    root, root_store = settings.base or settings, store.scoped(1)
+    if root_store.get_setting("active_node_id"):
+        return apply_net(root, net, root_store)
+    return stop_net(root, net, root_store)
 
 
 def _kill_switch_on(store) -> bool:
@@ -319,10 +337,10 @@ def stop_net(settings: Settings, net, store=None) -> NetResult:
     intention to attempt one.
     """
     if settings.net_id != 1:
-        # ponytail: the host ruleset still renders one segment; another network's apply must not
-        # overwrite network 1's rules. Replaced by the multi-segment gateway plan.
-        return NetResult(ok=True)
-    if _kill_switch_on(store):
+        return _sync_gateway(settings, net, store)
+    # With other networks on the gateway a teardown would delete their rules too, so network 1's
+    # stop renders the guard (network 1 without tproxy, the peers as they are) instead.
+    if _kill_switch_on(store) or (store is not None and _has_peers(settings, store)):
         if not hasattr(net, "apply_guard"):
             return _record_enforcement(
                 net, NetResult(ok=False, error="network backend cannot install fail-closed guard"),
