@@ -4,7 +4,7 @@ import { ensureLoggedIn } from "./auth-helper";
 const PATHS = [
   "/", "/traffic", "/nodes", "/nodes/subscriptions", "/nodes/1",
   "/tunnel/routing", "/tunnel/anti-dpi", "/tunnel/health",
-  "/gateway/network", "/gateway/remote-access",
+  "/gateway/networks/1", "/gateway/remote-access",
   "/system/backups", "/system/access", "/system/logs", "/system/panel",
 ];
 

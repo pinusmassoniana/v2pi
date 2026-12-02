@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { Network } from "./NetworkScreen";
 import { ArrowLeft, Plus } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { ClientNetwork, ClientNetworkPatch, NetworkAccess, NetworkBrief, Node } from "../../api/client";
@@ -280,7 +281,7 @@ function EditCard({ net }: { net: ClientNetwork }) {
           )}
         </div>
         {net.id === 1 ? (
-          <p className="text-caption text-t3">This network's segment, DHCP and DNS are on <Link to="/gateway/network" className="text-t1 underline">Gateway › Network</Link>.</p>
+          <p className="text-caption text-t3">Its segment, DHCP, DNS and kill-switch are below.</p>
         ) : null}
         <div className="flex justify-end">
           <Button type="submit" variant="primary" disabled={!Object.keys(changed).length || mutation.isPending}>{mutation.isPending ? "Applying…" : "Save & apply"}</Button>
@@ -373,6 +374,12 @@ export function NetworkDetail() {
           </GlassCard>
         </div>
       </div>
+      {id === 1 ? (
+        <section aria-label="Segment, DHCP and DNS" className="flex flex-col gap-3">
+          <h2 className="mt-2 px-1 text-2xs font-semibold uppercase tracking-[.07em] text-t3">Segment, DHCP &amp; DNS</h2>
+          <Network />
+        </section>
+      ) : null}
     </>
   );
 }

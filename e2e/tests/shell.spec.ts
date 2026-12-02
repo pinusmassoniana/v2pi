@@ -5,7 +5,7 @@ const TABS = [
   ["Home", "Overview", "/"], ["Home", "Traffic", "/traffic"],
   ["Nodes", "Servers", "/nodes"], ["Nodes", "Subscriptions", "/nodes/subscriptions"],
   ["Tunnel", "Routing", "/tunnel/routing"], ["Tunnel", "Anti-DPI", "/tunnel/anti-dpi"], ["Tunnel", "Health & failover", "/tunnel/health"],
-  ["Gateway", "Networks", "/gateway/networks"], ["Gateway", "Network", "/gateway/network"], ["Gateway", "Remote access", "/gateway/remote-access"],
+  ["Gateway", "Networks", "/gateway/networks"], ["Gateway", "Remote access", "/gateway/remote-access"],
   ["System", "Backups", "/system/backups"], ["System", "Access", "/system/access"], ["System", "Logs", "/system/logs"], ["System", "Panel", "/system/panel"],
 ] as const;
 

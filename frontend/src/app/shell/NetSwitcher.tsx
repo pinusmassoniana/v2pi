@@ -30,4 +30,4 @@ export function NetSwitcher({ networks }: { networks?: NetworkBrief[] }) {
 }
 
 /** Screens that show one network's settings, so the switcher sits above them. */
-export const SCOPED_PATHS = ["/tunnel/routing", "/tunnel/anti-dpi", "/tunnel/health", "/tunnel/failover", "/system/logs"];
+export const SCOPED_PATHS = ["/tunnel/routing", "/tunnel/anti-dpi", "/tunnel/health", "/system/logs"];

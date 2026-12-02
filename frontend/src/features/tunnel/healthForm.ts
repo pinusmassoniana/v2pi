@@ -6,8 +6,11 @@ import type { Settings } from "../../api/client";
 /** backend SETTINGS_INT_BOUNDS floors and the client messages the Svelte settings screen used. */
 export const SWEEP_MINUTES_MESSAGE = "Server sweep interval must be ≥ 1 min";
 export const ACTIVE_INTERVAL_MESSAGE = "Active-server check interval must be ≥ 10 s";
-export const HYSTERESIS_MESSAGE = "Hysteresis must be ≥ 1";
-export const COOLDOWN_MESSAGE = "Cooldown must be ≥ 0";
+export const HYSTERESIS_MESSAGE = "Failed checks before switching must be 1–1000";
+export const COOLDOWN_MESSAGE = "Time between switches must be ≥ 0";
+export const FAILBACK_MESSAGE = "Healthy time before switching back must be 1–1440 min";
+export const REAL_INTERVAL_MESSAGE = "Standby check interval must be 10–3600 s";
+export const PROBE_BATCH_MESSAGE = "Standbys checked at once must be 1–20";
 export const PROBE_URL_MESSAGE = "Probe URL must be an http(s) URL of at most 2048 characters";
 export const MAX_PROBE_URL = 2048;
 
@@ -20,7 +23,8 @@ export const NO_REAPPLY_NOTE = "Health and failover changes don't re-apply the t
 /** The settings this screen edits. */
 export type HealthSettingKey =
   | "health_enabled" | "health_sweep_enabled" | "health_interval" | "health_active_interval" | "health_probe_url"
-  | "failover_enabled" | "health_hysteresis" | "failover_cooldown";
+  | "failover_enabled" | "health_hysteresis" | "failover_cooldown"
+  | "failback_minutes" | "failover_real_interval" | "failover_probe_batch";
 
 /** The form's values; numbers as typed. The sweep interval is edited in minutes, the rest in the units they are stored in. */
 export interface HealthFormValues {
@@ -32,11 +36,14 @@ export interface HealthFormValues {
   failover_enabled: boolean;
   hysteresis: string;
   cooldown_seconds: string;
+  failback_minutes: string;
+  real_interval: string;
+  probe_batch: string;
 }
 
-/** A whole number of at least `floor`, as typed. */
-function atLeast(floor: number, message: string) {
-  return z.string().refine((value) => /^\d+$/.test(value.trim()) && Number(value) >= floor, message);
+/** A whole number of at least `floor` (and at most `ceiling`), as typed. */
+function atLeast(floor: number, message: string, ceiling = Infinity) {
+  return z.string().refine((value) => /^\d+$/.test(value.trim()) && Number(value) >= floor && Number(value) <= ceiling, message);
 }
 
 export const healthFormSchema = z.object({
@@ -46,8 +53,11 @@ export const healthFormSchema = z.object({
   active_seconds: atLeast(10, ACTIVE_INTERVAL_MESSAGE),
   health_probe_url: z.string().trim().max(MAX_PROBE_URL, PROBE_URL_MESSAGE).regex(/^https?:\/\/\S+$/, PROBE_URL_MESSAGE),
   failover_enabled: z.boolean(),
-  hysteresis: atLeast(1, HYSTERESIS_MESSAGE),
+  hysteresis: atLeast(1, HYSTERESIS_MESSAGE, 1000),
   cooldown_seconds: atLeast(0, COOLDOWN_MESSAGE),
+  failback_minutes: atLeast(1, FAILBACK_MESSAGE, 1440),
+  real_interval: atLeast(10, REAL_INTERVAL_MESSAGE, 3600),
+  probe_batch: atLeast(1, PROBE_BATCH_MESSAGE, 20),
 }) satisfies z.ZodType<HealthFormValues, HealthFormValues>;
 
 /** Seconds as whole minutes for the sweep field: at least 1. */
@@ -70,6 +80,9 @@ export function settingsToHealthForm(settings: Settings): HealthFormValues {
     failover_enabled: settings.failover_enabled,
     hysteresis: String(settings.health_hysteresis),
     cooldown_seconds: String(settings.failover_cooldown),
+    failback_minutes: String(settings.failback_minutes),
+    real_interval: String(settings.failover_real_interval),
+    probe_batch: String(settings.failover_probe_batch),
   };
 }
 
@@ -88,5 +101,8 @@ export function healthFormToPatch(values: HealthFormValues, initial: HealthFormV
   if (values.failover_enabled !== initial.failover_enabled) patch.failover_enabled = values.failover_enabled;
   if (values.hysteresis.trim() !== initial.hysteresis) patch.health_hysteresis = Number(values.hysteresis);
   if (values.cooldown_seconds.trim() !== initial.cooldown_seconds) patch.failover_cooldown = Number(values.cooldown_seconds);
+  if (values.failback_minutes.trim() !== initial.failback_minutes) patch.failback_minutes = Number(values.failback_minutes);
+  if (values.real_interval.trim() !== initial.real_interval) patch.failover_real_interval = Number(values.real_interval);
+  if (values.probe_batch.trim() !== initial.probe_batch) patch.failover_probe_batch = Number(values.probe_batch);
   return patch;
 }

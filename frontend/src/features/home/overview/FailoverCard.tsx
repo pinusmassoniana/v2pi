@@ -24,7 +24,7 @@ export function FailoverCard({ status, statusError, failover, nodes, health, sub
     return <UpstreamHealthCard status={status} statusError={statusError} nodes={nodes} health={health} className={className} />;
   }
   const queries = [failover, nodes, health];
-  const header = <CardHeader title="Failover list" aside={<Link to="/tunnel/failover" className="text-caption font-semibold text-t2 underline">edit</Link>} />;
+  const header = <CardHeader title="Failover list" aside={<Link to="/tunnel/health" className="text-caption font-semibold text-t2 underline">edit</Link>} />;
   const fallback = cardFallback(queries, "The failover list did not load", "h-44");
   const rows = failoverRows(failover.data, nodes.data ?? [], health.data ?? [], subs.data ?? [], status?.active_node_id ?? null, serverNow());
   return (

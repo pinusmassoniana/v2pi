@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SETTINGS } from "../../test/fixtures";
 import {
+  FAILBACK_MESSAGE, PROBE_BATCH_MESSAGE, REAL_INTERVAL_MESSAGE,
   ACTIVE_INTERVAL_MESSAGE, COOLDOWN_MESSAGE, HYSTERESIS_MESSAGE, PROBE_URL_MESSAGE, SWEEP_MINUTES_MESSAGE, healthFormSchema, healthFormToPatch,
   settingsToHealthForm, sweepMinutes, sweepSeconds, type HealthFormValues,
 } from "./healthForm";
@@ -27,6 +28,7 @@ describe("minutes and seconds", () => {
     expect(initial).toEqual({
       health_enabled: true, health_sweep_enabled: true, sweep_minutes: "10", active_seconds: "30",
       health_probe_url: "https://www.gstatic.com/generate_204", failover_enabled: true, hysteresis: "3", cooldown_seconds: "300",
+      failback_minutes: "20", real_interval: "60", probe_batch: "3",
     });
   });
 });
@@ -43,8 +45,15 @@ describe("floors (G6)", () => {
     });
     expect(SWEEP_MINUTES_MESSAGE).toBe("Server sweep interval must be ≥ 1 min");
     expect(ACTIVE_INTERVAL_MESSAGE).toBe("Active-server check interval must be ≥ 10 s");
-    expect(HYSTERESIS_MESSAGE).toBe("Hysteresis must be ≥ 1");
-    expect(COOLDOWN_MESSAGE).toBe("Cooldown must be ≥ 0");
+    expect(HYSTERESIS_MESSAGE).toBe("Failed checks before switching must be 1–1000");
+    expect(COOLDOWN_MESSAGE).toBe("Time between switches must be ≥ 0");
+  });
+
+  it("failover rules are bounded on both sides", () => {
+    expect(errorsOf({ hysteresis: "1000", failback_minutes: "1440", real_interval: "3600", probe_batch: "20" })).toEqual({});
+    expect(errorsOf({ hysteresis: "1001", failback_minutes: "0", real_interval: "9", probe_batch: "21" })).toEqual({
+      hysteresis: HYSTERESIS_MESSAGE, failback_minutes: FAILBACK_MESSAGE, real_interval: REAL_INTERVAL_MESSAGE, probe_batch: PROBE_BATCH_MESSAGE,
+    });
   });
 
   it("a blank, fractional or non-numeric entry is refused with its field's floor message", () => {
@@ -73,6 +82,9 @@ describe("healthFormToPatch", () => {
     expect(healthFormToPatch({ ...initial, health_enabled: false, failover_enabled: false }, initial)).toEqual({ health_enabled: false, failover_enabled: false });
     expect(healthFormToPatch({ ...initial, health_sweep_enabled: false, cooldown_seconds: "0", health_probe_url: " https://p.example/ " }, initial)).toEqual({
       health_sweep_enabled: false, failover_cooldown: 0, health_probe_url: "https://p.example/",
+    });
+    expect(healthFormToPatch({ ...initial, failback_minutes: "30", real_interval: "120", probe_batch: "5" }, initial)).toEqual({
+      failback_minutes: 30, failover_real_interval: 120, failover_probe_batch: 5,
     });
   });
 

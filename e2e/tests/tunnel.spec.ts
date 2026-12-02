@@ -129,7 +129,7 @@ test("an active-check interval under its floor is refused; a valid one saves and
   await page.goto("/#/tunnel/health");
   await page.reload();
   await expect(page.getByRole("region", { name: "Current state" })).toContainText("No eligible standby");
-  const monitoring = page.getByRole("region", { name: "Health monitoring" });
+  const monitoring = page.getByRole("region", { name: "Health checks" });
   const active = monitoring.getByLabel("Active-server check interval");
   await expect(active).toHaveValue("60");
   const save = page.getByRole("button", { name: "Save", exact: true });
@@ -147,5 +147,5 @@ test("an active-check interval under its floor is refused; a valid one saves and
   await expect(page.getByText("Health settings saved")).toBeVisible();
 
   await page.reload();
-  await expect(page.getByRole("region", { name: "Health monitoring" }).getByLabel("Active-server check interval")).toHaveValue("30");
+  await expect(page.getByRole("region", { name: "Health checks" }).getByLabel("Active-server check interval")).toHaveValue("30");
 });

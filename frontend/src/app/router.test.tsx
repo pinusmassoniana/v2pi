@@ -14,10 +14,10 @@ function renderAt(path: string) {
 const TABS = SECTIONS.flatMap((s) => s.tabs.map((t) => [s.label, t.label, t.to] as const));
 
 describe("navigation model", () => {
-  it("has 15 uniquely named tabs in the five approved sections", () => {
+  it("has 13 uniquely named tabs in the five approved sections", () => {
     expect(SECTIONS.map((s) => s.label)).toEqual(["Home", "Nodes", "Tunnel", "Gateway", "System"]);
-    expect(TABS).toHaveLength(15);
-    expect(new Set(TABS.map(([, label]) => label)).size).toBe(15);
+    expect(TABS).toHaveLength(13);
+    expect(new Set(TABS.map(([, label]) => label)).size).toBe(13);
   });
 
   it("treats a node detail as the Servers tab of Nodes, and titles every tab", () => {

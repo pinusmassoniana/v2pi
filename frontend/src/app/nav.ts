@@ -1,7 +1,7 @@
 export type AppPath =
   | "/" | "/traffic"
   | "/nodes" | "/nodes/subscriptions"
-  | "/tunnel/routing" | "/tunnel/anti-dpi" | "/tunnel/health" | "/tunnel/failover"
+  | "/tunnel/routing" | "/tunnel/anti-dpi" | "/tunnel/health"
   | "/gateway/networks" | "/gateway/network" | "/gateway/remote-access"
   | "/system/backups" | "/system/access" | "/system/logs" | "/system/panel";
 
@@ -15,9 +15,9 @@ export const SECTIONS: readonly Section[] = [
   { id: "nodes", label: "Nodes", tabs: [{ label: "Servers", to: "/nodes" }, { label: "Subscriptions", to: "/nodes/subscriptions" }] },
   {
     id: "tunnel", label: "Tunnel",
-    tabs: [{ label: "Routing", to: "/tunnel/routing" }, { label: "Anti-DPI", to: "/tunnel/anti-dpi" }, { label: "Health & failover", to: "/tunnel/health" }, { label: "Failover list", to: "/tunnel/failover" }],
+    tabs: [{ label: "Routing", to: "/tunnel/routing" }, { label: "Anti-DPI", to: "/tunnel/anti-dpi" }, { label: "Health & failover", to: "/tunnel/health" }],
   },
-  { id: "gateway", label: "Gateway", tabs: [{ label: "Networks", to: "/gateway/networks" }, { label: "Network", to: "/gateway/network" }, { label: "Remote access", to: "/gateway/remote-access" }] },
+  { id: "gateway", label: "Gateway", tabs: [{ label: "Networks", to: "/gateway/networks" }, { label: "Remote access", to: "/gateway/remote-access" }] },
   {
     id: "system", label: "System",
     tabs: [
@@ -33,10 +33,11 @@ export const LEGACY_REDIRECTS: Readonly<Record<string, AppPath>> = {
   "/health": "/traffic",
   "/tuning": "/tunnel/anti-dpi",
   "/routing": "/tunnel/routing",
-  "/network": "/gateway/network",
+  "/network": "/gateway/networks",
   "/roadwarrior": "/gateway/remote-access",
   "/operations": "/system/backups",
   "/settings": "/system/panel",
+  "/tunnel/failover": "/tunnel/health",
 };
 
 const NODE_DETAIL = /^\/nodes\/(?!subscriptions$)[^/]+$/;

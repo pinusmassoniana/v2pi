@@ -66,7 +66,7 @@ test.afterEach(async ({ page }) => {
 
 test("Network: a refused interface and pool, an apply that sticks, the kill-switch disarmed and re-armed, gateway DNS", async ({ page }, info) => {
   const phone = info.project.name === "phone";
-  await page.goto("/#/gateway/network");
+  await page.goto("/#/gateway/networks/1");
   await page.reload();   // the network was restored behind the screen's back: load it afresh
   const kill = page.getByRole("region", { name: "Kill-switch" });
   await expect(kill.getByText("ARMED", { exact: true })).toBeVisible();

@@ -9,7 +9,7 @@ import { renderApp } from "./renderApp";
 // React's version of the freeze fixed in the Svelte panel in v1.17.26: an effect that writes state
 // it reads loops until React gives up ("Maximum update depth exceeded") and the screen is dead.
 // Mount every screen, fill every field and flip every switch — twice.
-const PATHS = [...SECTIONS.flatMap((s) => s.tabs.map((t) => t.to)), "/nodes/1"];
+const PATHS = [...SECTIONS.flatMap((s) => s.tabs.map((t) => t.to)), "/nodes/1", "/gateway/networks/1"];
 
 // Rebuilt screens are checked with their data on screen, not while they are still loading.
 const LOADED: Readonly<Record<string, [region: string, text: string]>> = {
@@ -20,8 +20,8 @@ const LOADED: Readonly<Record<string, [region: string, text: string]>> = {
   "/nodes/1": ["Config", "nl-ams-03.example.org"],
   "/tunnel/routing": ["Defaults", "used by the catch-all row"],
   "/tunnel/anti-dpi": ["Anti-DPI profiles", "fragment-tls"],
-  "/tunnel/health": ["Health monitoring", "master switch"],
-  "/gateway/network": ["Router checklist", "eth0.2"],
+  "/tunnel/health": ["Health checks", "Watches whether the connected node"],
+  "/gateway/networks/1": ["Router checklist", "eth0.2"],
   "/gateway/remote-access": ["Clients", "iphone-anna"],
   "/system/backups": ["Backup & restore", "Create backup"],
   "/system/access": ["API tokens", "ci-deploy"],

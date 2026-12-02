@@ -222,10 +222,10 @@ describe("Tunnel polls each key at its owner's cadence and no faster", () => {
     });
   });
 
-  it("Health & failover: status 3 s (shell); settings read once, not polled; nothing else", async () => {
-    const during = await countTunnelReads("/tunnel/health", () => screen.queryByRole("region", { name: "Health monitoring" }));
+  it("Health & failover: status 3 s (shell); settings read once, not polled; the failover order's nodes at the slow cadence", async () => {
+    const during = await countTunnelReads("/tunnel/health", () => screen.queryByRole("region", { name: "Health checks" }));
     expect(during).toEqual({
-      status: 60_000 / STATUS_POLL_MS, routing: 0, profiles: 0, settings: 0, nodes: 0, network: 0, routingPresets: 0, profilePresets: 0,
+      status: 60_000 / STATUS_POLL_MS, routing: 0, profiles: 0, settings: 0, nodes: 60_000 / SLOW_POLL_MS, network: 0, routingPresets: 0, profilePresets: 0,
     });
   });
 });
@@ -385,7 +385,6 @@ const MINUTE = 60_000;
 const SHELL = MINUTE / STATUS_POLL_MS;
 const SLOW = MINUTE / SLOW_POLL_MS;
 const HOME_NETWORK = MINUTE / NETWORK_POLL_MS;
-const GATEWAY_NETWORK = MINUTE / GATEWAY_NETWORK_POLL_MS;
 const REMOTE = MINUTE / RW_POLL_MS;
 
 /**
@@ -401,9 +400,7 @@ const POLLING: Record<string, Record<KeyRoot, number>> = {
   "/nodes/1": { status: SHELL, nodes: SLOW, nodeHealth: SLOW, subs: SLOW, profiles: 0, profilePresets: 0, routing: 0, routingPresets: 0, network: 0, rw: 0, settings: 0, failover: 0, tokens: 0, diagnostics: 0, geo: 0, events: 0, trafficUsage: 0, backups: 0, reservations: 0, audit: 0, logs: 0, trafficHistory: 0, networks: 0, access: 0 },
   "/tunnel/routing": { status: SHELL, nodes: 0, nodeHealth: 0, subs: 0, profiles: 0, profilePresets: 0, routing: SLOW, routingPresets: 0, network: 0, rw: 0, settings: 0, failover: 0, tokens: 0, diagnostics: 0, geo: 0, events: 0, trafficUsage: 0, backups: 0, reservations: 0, audit: 0, logs: 0, trafficHistory: 0, networks: 0, access: 0 },
   "/tunnel/anti-dpi": { status: SHELL, nodes: 0, nodeHealth: 0, subs: 0, profiles: SLOW, profilePresets: 0, routing: 0, routingPresets: 0, network: 0, rw: 0, settings: 0, failover: 0, tokens: 0, diagnostics: 0, geo: 0, events: 0, trafficUsage: 0, backups: 0, reservations: 0, audit: 0, logs: 0, trafficHistory: 0, networks: 0, access: 0 },
-  "/tunnel/health": { status: SHELL, nodes: 0, nodeHealth: 0, subs: 0, profiles: 0, profilePresets: 0, routing: 0, routingPresets: 0, network: 0, rw: 0, settings: 0, failover: 0, tokens: 0, diagnostics: 0, geo: 0, events: 0, trafficUsage: 0, backups: 0, reservations: 0, audit: 0, logs: 0, trafficHistory: 0, networks: 0, access: 0 },
-  "/tunnel/failover": { status: SHELL, nodes: SLOW, nodeHealth: SLOW, subs: SLOW, profiles: 0, profilePresets: 0, routing: 0, routingPresets: 0, network: 0, rw: 0, settings: 0, failover: SLOW, tokens: 0, diagnostics: 0, geo: 0, events: 0, trafficUsage: 0, backups: 0, reservations: 0, audit: 0, logs: 0, trafficHistory: 0, networks: 0, access: 0 },
-  "/gateway/network": { status: SHELL, nodes: 0, nodeHealth: 0, subs: 0, profiles: 0, profilePresets: 0, routing: 0, routingPresets: 0, network: GATEWAY_NETWORK, rw: 0, settings: 0, failover: 0, tokens: 0, diagnostics: 0, geo: 0, events: 0, trafficUsage: 0, backups: 0, reservations: 0, audit: 0, logs: 0, trafficHistory: 0, networks: 0, access: 0 },
+  "/tunnel/health": { status: SHELL, nodes: SLOW, nodeHealth: SLOW, subs: SLOW, profiles: 0, profilePresets: 0, routing: 0, routingPresets: 0, network: 0, rw: 0, settings: 0, failover: SLOW, tokens: 0, diagnostics: 0, geo: 0, events: 0, trafficUsage: 0, backups: 0, reservations: 0, audit: 0, logs: 0, trafficHistory: 0, networks: 0, access: 0 },
   "/gateway/networks": { status: SHELL, nodes: 0, nodeHealth: 0, subs: 0, profiles: 0, profilePresets: 0, routing: 0, routingPresets: 0, network: 0, rw: 0, settings: 0, failover: 0, tokens: 0, diagnostics: 0, geo: 0, events: 0, trafficUsage: 0, backups: 0, reservations: 0, audit: 0, logs: 0, trafficHistory: 0, networks: 0, access: 0 },
   "/gateway/remote-access": { status: SHELL, nodes: 0, nodeHealth: 0, subs: 0, profiles: 0, profilePresets: 0, routing: 0, routingPresets: 0, network: 0, rw: REMOTE, settings: 0, failover: 0, tokens: 0, diagnostics: 0, geo: 0, events: 0, trafficUsage: 0, backups: 0, reservations: 0, audit: 0, logs: 0, trafficHistory: 0, networks: 0, access: 0 },
   "/system/backups": { status: SHELL, nodes: 0, nodeHealth: 0, subs: 0, profiles: 0, profilePresets: 0, routing: 0, routingPresets: 0, network: 0, rw: 0, settings: SLOW, failover: 0, tokens: 0, diagnostics: 0, geo: 0, events: 0, trafficUsage: 0, backups: 0, reservations: 0, audit: 0, logs: 0, trafficHistory: 0, networks: 0, access: 0 },
@@ -422,9 +419,7 @@ const READ_ONCE: Record<string, readonly KeyRoot[]> = {
   "/tunnel/routing": ["routingPresets", "geo", "reservations"],
   "/tunnel/anti-dpi": ["profilePresets"],
   "/tunnel/health": ["events", "settings"],
-  "/tunnel/failover": ["settings"],
   "/gateway/networks": ["nodes", "networks", "access"],
-  "/gateway/network": ["reservations", "settings"],
   "/gateway/remote-access": [],
   "/system/backups": ["nodes", "subs", "profiles", "routing", "backups"],
   "/system/access": [],
@@ -441,10 +436,8 @@ const LOADED: Record<string, { landmark: () => Element | null; phone?: true }> =
   "/nodes/1": { landmark: () => screen.queryByRole("region", { name: "Config" }), phone: true },
   "/tunnel/routing": { landmark: () => screen.queryByRole("table", { name: "Routing rules" }) },
   "/tunnel/anti-dpi": { landmark: () => screen.queryByRole("table", { name: "Profiles" }) },
-  "/tunnel/health": { landmark: () => screen.queryByRole("region", { name: "Health monitoring" }) },
-  "/tunnel/failover": { landmark: () => screen.queryByRole("region", { name: "Switching rules" }) },
+  "/tunnel/health": { landmark: () => screen.queryByRole("region", { name: "Health checks" }) },
   "/gateway/networks": { landmark: () => screen.queryByRole("table", { name: "Access matrix" }) },
-  "/gateway/network": { landmark: () => screen.queryByRole("region", { name: "DHCP leases" }) },
   "/gateway/remote-access": { landmark: () => screen.queryByRole("table", { name: "Clients" }) },
   "/system/backups": { landmark: () => screen.queryByRole("region", { name: "What the file holds" }) },
   "/system/access": { landmark: () => screen.queryByRole("region", { name: "API tokens" }) },

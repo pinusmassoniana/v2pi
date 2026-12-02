@@ -24,11 +24,11 @@ describe("failoverList", () => {
   });
 });
 
-describe("Tunnel › Failover list", () => {
+describe("Tunnel › Health & failover › failover order", () => {
   it("adds, reorders and removes nodes through PUT /failover/order", async () => {
     const api$ = mockApi();
     api$.getFailover.mockResolvedValue({ order: [1, 2], ok_since: {}, ...NO_NODES });
-    renderApp("/tunnel/failover");
+    renderApp("/tunnel/health");
     const list = await screen.findByRole("list", { name: "Failover order" });
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
 
@@ -45,12 +45,12 @@ describe("Tunnel › Failover list", () => {
 
   it("saves only the changed switching rule", async () => {
     const api$ = mockApi();
-    renderApp("/tunnel/failover");
-    const rules = await screen.findByRole("region", { name: "Switching rules" });
+    renderApp("/tunnel/health");
+    const rules = await screen.findByRole("region", { name: "Auto-failover" });
     const field = within(rules).getByLabelText(/Healthy time before switching back/);
     await userEvent.clear(field);
     await userEvent.type(field, "30");
-    await userEvent.click(within(rules).getByRole("button", { name: "Save" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(api$.putSettings).toHaveBeenCalledWith({ failback_minutes: 30 }));
   });
 
