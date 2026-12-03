@@ -3,6 +3,7 @@ import type { NetworkBrief } from "../../api/client";
 import { useNetworkScope } from "../../api/scope";
 import { NetDot } from "../../components/data/NetDot";
 import { cn } from "../../lib/cn";
+import { t } from "../../i18n";
 
 /** Which network a per-network screen shows and edits. Hidden while there is only one. */
 export function NetSwitcher({ networks }: { networks?: NetworkBrief[] }) {
@@ -14,10 +15,10 @@ export function NetSwitcher({ networks }: { networks?: NetworkBrief[] }) {
   });
   if (!networks || networks.length < 2) return null;
   return (
-    <div className="glass inline-flex max-w-full gap-0.5 self-start overflow-x-auto rounded-xl p-1" role="tablist" aria-label="Network">
+    <div className="glass inline-flex max-w-full gap-0.5 self-start overflow-x-auto rounded-xl p-1" role="group" aria-label={t("Network")}>
       {networks.map((n) => (
         <button
-          key={n.id} type="button" role="tab" aria-selected={n.id === scope} onClick={() => pick(n.id)}
+          key={n.id} type="button" aria-pressed={n.id === scope} onClick={() => pick(n.id)}
           className={cn("flex min-h-9 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-xs font-semibold text-t3 hover:text-t1",
             n.id === scope && "bg-glass-2 text-t1 shadow-[inset_0_0_0_1px_var(--line)]")}
         >

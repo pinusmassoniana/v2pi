@@ -22,7 +22,7 @@ export function FieldShell({ id, label, required = false, hint, error, className
         <label htmlFor={id} className={cn("text-xs font-semibold text-t2", required && "after:ml-1 after:text-t3 after:content-['*']")}>
           {label}
         </label>
-        {hint ? <span className="text-caption text-t3">{hint}</span> : null}
+        {hint ? <span id={`${id}-hint`} className="text-caption text-t3">{hint}</span> : null}
       </div>
       {children}
       {error ? <p id={`${id}-error`} className="text-caption text-bad">{error}</p> : null}
@@ -47,7 +47,7 @@ export function TextField({ label, hint, error, required, fieldClassName, classN
       <Input
         id={inputId}
         aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${inputId}-error` : undefined}
+        aria-describedby={[hint ? `${inputId}-hint` : "", error ? `${inputId}-error` : ""].filter(Boolean).join(" ") || undefined}
         className={cn(error && "border-bad/60", className)}
         {...input}
       />

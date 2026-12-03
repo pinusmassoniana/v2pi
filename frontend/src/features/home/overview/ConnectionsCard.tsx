@@ -8,6 +8,7 @@ import { GlassCard } from "../../../components/ui/GlassCard";
 import { Pill } from "../../../components/ui/Pill";
 import { fmtRate, fmtUptimeCoarse } from "../../../lib/format";
 import { cn } from "../../../lib/cn";
+import { t } from "../../../i18n";
 
 const BAR: Record<string, string> = { g1: "bg-g1", g2: "bg-g2", g3: "bg-g3", warn: "bg-warn" };
 
@@ -27,13 +28,13 @@ function Connection({ net, nodes, frame, now }: { net: NetworkBrief; nodes?: Nod
         {net.vlan_id ? <span className="block font-mono text-caption text-t3">VLAN {net.vlan_id}</span> : null}
       </span>
       <span className="min-w-0">
-        <span className="flex items-center gap-2"><span className="text-t3">→</span><span className="truncate font-semibold text-t1">{node?.name ?? (net.active_node_id ? `node #${net.active_node_id}` : "not connected")}</span></span>
+        <span className="flex items-center gap-2"><span className="text-t3">→</span><span className="truncate font-semibold text-t1">{node?.name ?? (net.active_node_id ? t("node #{id}", { id: net.active_node_id }) : t("not connected"))}</span></span>
         {active?.egress_ip ? <span className="block truncate pl-5 font-mono text-caption text-t2">{active.egress_cc ? `${active.egress_cc} · ` : ""}{active.egress_ip}</span> : null}
         {node ? <span className="block truncate pl-5 text-caption text-t3">{node.protocol} · {node.transport}/{node.security}</span> : null}
       </span>
       <span className="flex flex-col items-start gap-1 max-md:hidden">
-        <Pill tone={up ? "ok" : net.xray_running ? "warn" : "bad"} dot>{up ? "tunnel up" : net.xray_running ? "no node" : "down"}</Pill>
-        {up && net.active_since && now ? <span className="text-caption text-t3">for {fmtUptimeCoarse(now - net.active_since)}</span> : null}
+        <Pill tone={up ? "ok" : net.xray_running ? "warn" : "bad"} dot>{up ? t("tunnel up") : net.xray_running ? t("no node") : t("down")}</Pill>
+        {up && net.active_since && now ? <span className="text-caption text-t3">{t("for {time}", { time: fmtUptimeCoarse(now - net.active_since) })}</span> : null}
       </span>
       <span className="min-w-0 text-right max-md:hidden">
         <span className="block text-sm"><b className="text-t1">↓ {rate ? fmtRate(rate.down_bps) : "—"}</b> <span className="text-t3">↑ {rate ? fmtRate(rate.up_bps) : "—"}</span></span>
@@ -51,8 +52,8 @@ export function ConnectionsCard({ status, className }: { status?: Status; classN
   if (nets.length < 2) return null;
   const frames = traffic.fresh ? traffic.live?.networks : undefined;
   return (
-    <GlassCard aria-label="Connections" className={className}>
-      <CardHeader title="Connections" detail="each network and the exit it uses" />
+    <GlassCard aria-label={t("Connections")} className={className}>
+      <CardHeader title={t("Connections")} detail={t("each network and the exit it uses")} />
       <div className="flex flex-col gap-1.5">
         {nets.map((n) => <Connection key={n.id} net={n} nodes={nodes.data} frame={frames?.[String(n.id)]} now={status?.server_now} />)}
       </div>

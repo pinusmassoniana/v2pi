@@ -24,6 +24,7 @@ import {
 } from "./nodeForm";
 import { useNodesStatus } from "./nodesStatus";
 import { useNodeConnection } from "./useNodeActions";
+import { t } from "../../i18n";
 
 export type NodeFormMode = "add" | "clone" | "edit";
 
@@ -44,7 +45,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** Said in place of the active-node banner once the node is no longer the active one. */
-export const DISCONNECTED_SAVE_AGAIN = "Disconnected. Save again";
+export const DISCONNECTED_SAVE_AGAIN = t("Disconnected. Save again");
 
 /**
  * N13: the edit refused because the node is active — say so, and offer the Disconnect that unblocks it. Whether the
@@ -101,9 +102,9 @@ export function NodeFormSheet({ mode, node, onClose }: NodeFormSheetProps) {
   // while the form is still open, so a stale save can never close or mark a form opened after it.
   const save = useMutation({
     mutationFn: (values: NodeFormValues) => (edit ? updateWrite(node.id, formToNodeUpdate(values)) : addWrite(formToNodeIn(values))),
-    onSuccess: (saved) => notifyOk(edit ? `Saved ${saved.name}` : `Added ${saved.name}`),
+    onSuccess: (saved) => notifyOk(edit ? t("Saved {name}", { name: saved.name }) : t("Added {name}", { name: saved.name })),
     onError: (error) => {
-      if (!(error instanceof ApiError && error.status === 409)) notifyError(error, edit ? "save failed" : "add failed");
+      if (!(error instanceof ApiError && error.status === 409)) notifyError(error, edit ? t("save failed") : t("add failed"));
     },
   });
 
@@ -121,14 +122,14 @@ export function NodeFormSheet({ mode, node, onClose }: NodeFormSheetProps) {
       // A peek: it checks the config with xray and changes nothing, so nothing is invalidated after it.
       setValidation({ ...validateMessage(await api.validateNode(formToValidate(parsed.data, edit))), key });
     } catch (error) {
-      setValidation({ ok: false, text: `✗ ${errText(error, "validate failed")}`, key });
+      setValidation({ ok: false, text: `✗ ${errText(error, t("validate failed"))}`, key });
     } finally {
       setValidating(false);
     }
   }
 
   const { errors } = formState;
-  const title = edit ? `Edit node · ${node.name}` : "Add server";
+  const title = edit ? t("Edit node · {name}", { name: node.name }) : t("Add server");
   const submit = handleSubmit((values) => {
     setConflict(null);
     save.mutate(values, {
@@ -149,32 +150,32 @@ export function NodeFormSheet({ mode, node, onClose }: NodeFormSheetProps) {
       <SheetContent title={title} className="max-md:h-[96dvh] max-md:max-h-[96dvh]">
         <form onSubmit={submit} noValidate className="flex flex-col gap-3">
           <p className="text-xs text-t2">
-            {mode === "clone" && node ? `Prefilled from ${node.name} except the tuning profile · nothing is saved until you add it.` : null}
-            {mode === "add" ? "Fields marked * are required. The tuning profile is set later, in Edit." : null}
-            {edit && dirty ? <span className="font-semibold text-warn">● unsaved changes</span> : null}
+            {mode === "clone" && node ? t("Prefilled from {name} except the tuning profile · nothing is saved until you add it.", { name: node.name }) : null}
+            {mode === "add" ? t("Fields marked * are required. The tuning profile is set later, in Edit.") : null}
+            {edit && dirty ? <span className="font-semibold text-warn">● {t("unsaved changes")}</span> : null}
           </p>
           {conflict === "active" && edit ? <ActiveBanner node={node} /> : null}
           {conflict === "identity" ? <p role="alert" className="rounded-xl border border-bad/40 bg-bad/10 p-3 text-sm text-t1">{IDENTITY_MESSAGE}</p> : null}
 
-          <Section title="Identity">
-            <TextField label="Name" required hint={`≤ ${MAX_FIELD}`} error={errors.name?.message} autoComplete="off" {...register("name")} />
-            <TextField label="Note" hint="optional" error={errors.note?.message} autoComplete="off" {...register("note")} />
+          <Section title={t("Identity")}>
+            <TextField label={t("Name")} required hint={`≤ ${MAX_FIELD}`} error={errors.name?.message} autoComplete="off" {...register("name")} />
+            <TextField label={t("Note")} hint={t("optional")} error={errors.note?.message} autoComplete="off" {...register("note")} />
           </Section>
 
-          <Section title="Endpoint">
-            <SegmentedField legend="Protocol" options={PROTOCOLS} radio={register("protocol")} />
+          <Section title={t("Endpoint")}>
+            <SegmentedField legend={t("Protocol")} options={PROTOCOLS} radio={register("protocol")} />
             {PROTOCOL_NOTE[protocol] ? <p className="text-caption leading-relaxed text-t3">{PROTOCOL_NOTE[protocol]}</p> : null}
             <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-2.5">
-              <TextField label="Address" required error={errors.address?.message} autoComplete="off" className="font-mono" {...register("address")} />
-              <TextField label="Port" required hint="1–65535" type="number" inputMode="numeric" error={errors.port?.message} {...register("port")} />
+              <TextField label={t("Address")} required error={errors.address?.message} autoComplete="off" className="font-mono" {...register("address")} />
+              <TextField label={t("Port")} required hint="1–65535" type="text" inputMode="numeric" pattern="[0-9]*" error={errors.port?.message} {...register("port")} />
             </div>
             {vless ? (
               <TextField label="UUID" required error={errors.uuid?.message} autoComplete="off" className="font-mono" {...register("uuid")} />
             ) : (
               <TextField
-                label="Password"
+                label={t("Password")}
                 required={!(edit && node.has_password)}
-                hint={edit && node.has_password ? "leave empty to keep the stored one" : undefined}
+                hint={edit && node.has_password ? t("leave empty to keep the stored one") : undefined}
                 error={errors.password?.message}
                 autoComplete="off"
                 className="font-mono"
@@ -182,7 +183,7 @@ export function NodeFormSheet({ mode, node, onClose }: NodeFormSheetProps) {
               />
             )}
             {shadowsocks ? (
-              <FieldShell id="node-form-method" label="Cipher" required error={errors.method?.message}>
+              <FieldShell id="node-form-method" label={t("Cipher")} required error={errors.method?.message}>
                 <Select id="node-form-method" {...register("method")}>
                   {SS_METHODS.map((method) => <option key={method} value={method}>{method}</option>)}
                 </Select>
@@ -191,36 +192,36 @@ export function NodeFormSheet({ mode, node, onClose }: NodeFormSheetProps) {
           </Section>
 
           {vless ? (
-            <Section title="Transport">
-              <SegmentedField legend="Transport" options={["vision", "xhttp"]} radio={register("transport")} />
+            <Section title={t("Transport")}>
+              <SegmentedField legend={t("Transport")} options={["vision", "xhttp"]} radio={register("transport")} />
               {transport === "xhttp" ? (
                 <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
-                  <TextField label="Path" error={errors.path?.message} className="font-mono" {...register("path")} />
-                  <TextField label="Host" error={errors.host?.message} className="font-mono" {...register("host")} />
-                  <TextField label="Mode" error={errors.mode?.message} {...register("mode")} />
+                  <TextField label={t("Path")} error={errors.path?.message} className="font-mono" {...register("path")} />
+                  <TextField label={t("Host")} error={errors.host?.message} className="font-mono" {...register("host")} />
+                  <TextField label={t("Mode")} error={errors.mode?.message} {...register("mode")} />
                 </div>
               ) : null}
             </Section>
           ) : null}
 
           {shadowsocks ? null : (
-            <Section title="Security">
-              <SegmentedField legend="Security" options={["reality", "tls"]} radio={register("security")} />
+            <Section title={t("Security")}>
+              <SegmentedField legend={t("Security")} options={["reality", "tls"]} radio={register("security")} />
               {security === "reality" ? (
                 <div className="grid grid-cols-1 gap-2.5 md:grid-cols-[minmax(0,1fr)_9rem]">
-                  <TextField label="Public key" error={errors.public_key?.message} className="font-mono" {...register("public_key")} />
-                  <TextField label="Short ID" error={errors.short_id?.message} className="font-mono" {...register("short_id")} />
+                  <TextField label={t("Public key")} error={errors.public_key?.message} className="font-mono" {...register("public_key")} />
+                  <TextField label={t("Short ID")} error={errors.short_id?.message} className="font-mono" {...register("short_id")} />
                 </div>
               ) : (
-                <TextField label="ALPN" hint="tls only" placeholder="h2,http/1.1" error={errors.alpn?.message} className="font-mono" {...register("alpn")} />
+                <TextField label="ALPN" hint={t("tls only")} placeholder="h2,http/1.1" error={errors.alpn?.message} className="font-mono" {...register("alpn")} />
               )}
               <TextField label="SNI" error={errors.sni?.message} className="font-mono" {...register("sni")} />
-              {edit ? <TextField label="Fingerprint" error={errors.fingerprint?.message} {...register("fingerprint")} /> : null}
+              {edit ? <TextField label={t("Fingerprint")} error={errors.fingerprint?.message} {...register("fingerprint")} /> : null}
             </Section>
           )}
 
           {edit ? (
-            <FieldShell id="node-form-profile" label="Tuning profile">
+            <FieldShell id="node-form-profile" label={t("Tuning profile")}>
               {/* Controlled: the profiles arrive after the form opens, and the node's own must still show once they do. */}
               <Controller
                 control={control}
@@ -231,10 +232,10 @@ export function NodeFormSheet({ mode, node, onClose }: NodeFormSheetProps) {
           ) : null}
 
           <div className="sticky bottom-0 -mx-5 -mb-5 flex flex-wrap items-center gap-2 border-t border-line bg-solid px-5 py-3">
-            <Button disabled={validating} onClick={() => void validate()}>{validating ? "Validating…" : "Validate"}</Button>
+            <Button disabled={validating} onClick={() => void validate()}>{validating ? t("Validating…") : t("Validate")}</Button>
             <div className="min-w-0 flex-1"><CheckLine result={validation} liveKey={liveKey} /></div>
-            <Button onClick={() => void closeGuarded(dirty, onClose)}>Cancel</Button>
-            <Button type="submit" variant="primary" disabled={save.isPending}>{save.isPending ? "Saving…" : edit ? "Save" : "Add server"}</Button>
+            <Button onClick={() => void closeGuarded(dirty, onClose)}>{t("Cancel")}</Button>
+            <Button type="submit" variant="primary" disabled={save.isPending}>{save.isPending ? t("Saving…") : edit ? t("Save") : t("Add server")}</Button>
           </div>
         </form>
       </SheetContent>

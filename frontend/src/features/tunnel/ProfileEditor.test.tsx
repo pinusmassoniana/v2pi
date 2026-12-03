@@ -104,7 +104,7 @@ describe("Anti-DPI › editor fields (T3)", () => {
     await userEvent.click(within(editor()).getByRole("switch", { name: "TLS fragmentation" }));
     await userEvent.clear(within(editor()).getByLabelText("Length"));
     await userEvent.type(within(editor()).getByLabelText("Length"), "0");
-    expect(within(editor()).getByLabelText("Length")).toHaveAccessibleDescription("length: N or A-B within 1..65535");
+    expect(within(editor()).getByLabelText("Length")).toHaveAccessibleDescription("1..65535 length: N or A-B within 1..65535");
     fireEvent.change(within(editor()).getByLabelText("DoH URL"), { target: { value: "http://1.1.1.1/dns-query" } });
     expect(await within(editor()).findByText("DoH URL must be https:// with a host, or blank")).toBeInTheDocument();
     await userEvent.click(within(editor()).getByRole("button", { name: "Create" }));

@@ -9,6 +9,7 @@ import {
 } from "../../components/ui/DropdownMenu";
 import { cn } from "../../lib/cn";
 import { useNetworkConnect, useNodeConnection, useNodeRemoval, useNodeTest } from "./useNodeActions";
+import { t } from "../../i18n";
 
 // A row subscribes to the network briefs only: a status poll that changes nothing else re-renders no row.
 const selectNetworks = (status: Status) => status.networks;
@@ -25,7 +26,7 @@ export function NetworkUse({ node }: { node: Node }) {
           <NetDot accent={n.accent} className="size-1.5" />{n.name}
         </span>
       ))}
-      {owner ? <span className="rounded-full border border-line px-1.5 text-2xs text-t3">{owner.name}'s copy</span> : null}
+      {owner ? <span className="rounded-full border border-line px-1.5 text-2xs text-t3">{t("{name}'s copy", { name: owner.name })}</span> : null}
     </>
   );
 }
@@ -39,17 +40,17 @@ function ConnectMenu({ node, networks, disabled, reason }: { node: Node; network
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button size="sm" variant={here.length ? "secondary" : "primary"} disabled={disabled || actions.busy} title={reason ?? undefined} aria-label={`Connect ${node.name}`}>
-          {actions.busy ? "Working…" : here.length ? `Connected · ${here.length}` : "Connect"}<ChevronDown size={14} aria-hidden />
+        <Button size="sm" variant={here.length ? "secondary" : "primary"} disabled={disabled || actions.busy} title={reason ?? undefined} aria-label={t("Connect {name}", { name: node.name })}>
+          {actions.busy ? t("Working…") : here.length ? t("Connected · {n}", { n: here.length }) : t("Connect")}<ChevronDown size={14} aria-hidden />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="min-w-64">
-        <p className="px-2.5 pb-1 pt-1.5 text-2xs font-semibold uppercase tracking-[.07em] text-t3">Connect in network</p>
+        <p className="px-2.5 pb-1 pt-1.5 text-2xs font-semibold uppercase tracking-[.07em] text-t3">{t("Connect in network")}</p>
         {nets.map((n) => {
           const on = n.active_node_id === node.id;
           return (
             <DropdownMenuItem key={n.id} onSelect={() => (on ? actions.disconnect(n.id) : actions.connect(n.id, n.name))}
-              hint={on ? "connected here · select to disconnect" : n.active_node_id ? "switches this network" : "not connected"} className={on ? "text-ok" : undefined}>
+              hint={on ? t("connected here · select to disconnect") : n.active_node_id ? t("switches this network") : t("not connected")} className={on ? "text-ok" : undefined}>
               <NetDot accent={n.accent} className="size-2" />{n.name}
               {on ? <span aria-hidden className="ml-auto">✓</span> : null}
             </DropdownMenuItem>
@@ -69,7 +70,7 @@ export interface NodeMenuCallbacks {
 
 export const NO_MENU_CALLBACKS: NodeMenuCallbacks = {};
 
-export const DISCONNECT_FIRST = "Disconnect first";
+export const DISCONNECT_FIRST = t("Disconnect first");
 
 export interface NodeRowActionsProps {
   node: Node;
@@ -101,7 +102,7 @@ export function NodeRowActions({ node, active, menu = NO_MENU_CALLBACKS, withMen
           variant={active ? "danger" : "primary"}
           disabled={connection.disabled}
           title={connection.reason ?? undefined}
-          aria-label={`${connection.label} ${node.name}`}
+          aria-label={t("{action} {name}", { action: connection.label, name: node.name })}
           onClick={connection.toggle}
         >
           {connection.label}
@@ -111,8 +112,8 @@ export function NodeRowActions({ node, active, menu = NO_MENU_CALLBACKS, withMen
         size="icon"
         className="size-8"
         disabled={test.busy}
-        aria-label={test.busy ? `Testing ${node.name}` : `Test ${node.name}`}
-        title="Test: TCP, HTTP and a real request through this node"
+        aria-label={test.busy ? t("Testing {name}", { name: node.name }) : t("Test {name}", { name: node.name })}
+        title={t("Test: TCP, HTTP and a real request through this node")}
         onClick={test.run}
       >
         <Activity size={15} aria-hidden className={test.busy ? "animate-pulse" : undefined} />
@@ -120,18 +121,18 @@ export function NodeRowActions({ node, active, menu = NO_MENU_CALLBACKS, withMen
       {withMenu ? (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button size="icon" variant="ghost" className="size-8" aria-label={`More actions for ${node.name}`}>
+            <Button size="icon" variant="ghost" className="size-8" aria-label={t("More actions for {name}", { name: node.name })}>
               <Ellipsis size={16} aria-hidden />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent onCloseAutoFocus={onCloseAutoFocus}>
             {onEdit ? (
               <DropdownMenuItem disabled={active} hint={active ? DISCONNECT_FIRST : undefined} onSelect={() => afterMenu(() => onEdit(node))}>
-                Edit
+                {t("Edit")}
               </DropdownMenuItem>
             ) : null}
-            {onClone ? <DropdownMenuItem onSelect={() => afterMenu(() => onClone(node))}>Clone</DropdownMenuItem> : null}
-            {onExport ? <DropdownMenuItem onSelect={() => afterMenu(() => onExport(node))}>Export</DropdownMenuItem> : null}
+            {onClone ? <DropdownMenuItem onSelect={() => afterMenu(() => onClone(node))}>{t("Clone")}</DropdownMenuItem> : null}
+            {onExport ? <DropdownMenuItem onSelect={() => afterMenu(() => onExport(node))}>{t("Export")}</DropdownMenuItem> : null}
             {onEdit || onClone || onExport ? <DropdownMenuSeparator /> : null}
             {manual ? (
               <DropdownMenuItem
@@ -140,11 +141,11 @@ export function NodeRowActions({ node, active, menu = NO_MENU_CALLBACKS, withMen
                 onSelect={() => afterMenu(() => void removal.deleteNode(node))}
                 className="text-bad"
               >
-                Delete…
+                {t("Delete…")}
               </DropdownMenuItem>
             ) : (
               <DropdownMenuItem disabled={removal.busy} onSelect={() => afterMenu(() => void removal.detachNode(node))}>
-                Detach to Servers
+                {t("Detach to Servers")}
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>

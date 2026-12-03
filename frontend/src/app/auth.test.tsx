@@ -77,7 +77,10 @@ describe("AuthGate", () => {
     await userEvent.type(screen.getByPlaceholderText("password"), "long-enough");
     await userEvent.type(screen.getByPlaceholderText("confirm password"), "different!!");
     await userEvent.click(screen.getByRole("button", { name: "Create account" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("passwords don't match");
+    // The error sits under the field it is about and is read with it; the alert line is only for the server.
+    await waitFor(() => expect(screen.getByPlaceholderText("confirm password")).toHaveAccessibleDescription("passwords don't match"));
+    expect(screen.getByPlaceholderText("confirm password")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(setup).not.toHaveBeenCalled();
 
     await userEvent.clear(screen.getByPlaceholderText("confirm password"));

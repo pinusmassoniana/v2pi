@@ -13,6 +13,7 @@ import { SetupScreen } from "../features/auth/SetupScreen";
 import { clearLastRestore } from "../features/system/lastRestore";
 import { hasUnsavedEdits } from "./guard";
 import { closePalette } from "./shell/palette";
+import { t } from "../i18n";
 
 export type Phase =
   | { kind: "booting" }
@@ -92,14 +93,14 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }, [queryClient]);
 
   const logout = useCallback(async () => {
-    if (hasUnsavedEdits() && !(await confirm("Discard unsaved changes and log out?", { confirmLabel: "Log out" }))) return;
+    if (hasUnsavedEdits() && !(await confirm(t("Discard unsaved changes and log out?"), { confirmLabel: t("Log out") }))) return;
     try {
       await api.logout();
     } catch (error) {
       // Only a session that is already gone (401) is safe to forget here. Any other failure means the gateway may
       // never have heard it: the browser's session cookie stays valid, so showing the login form would be a lie.
       if (!(error instanceof ApiError && error.status === 401)) {
-        notifyError(null, "Log out did not reach the gateway. This browser is still logged in. Try again.");
+        notifyError(null, t("Log out did not reach the gateway. This browser is still logged in. Try again."));
         return;
       }
     }
@@ -116,15 +117,15 @@ export function AuthGate({ children }: { children: ReactNode }) {
     case "booting":
       return (
         <div className="grid min-h-dvh place-items-center">
-          <span role="status" aria-label="Loading" className="size-8 animate-spin rounded-full border-2 border-line border-t-g2" />
+          <span role="status" aria-label={t("Loading")} className="size-8 animate-spin rounded-full border-2 border-line border-t-g2" />
         </div>
       );
     case "offline":
       return (
         <div className="grid min-h-dvh place-items-center p-4">
           <div className="glass flex flex-col items-center gap-3 p-6 text-center">
-            <p className="text-sm text-bad">Can't reach the panel server.</p>
-            <Button onClick={retry}>Retry</Button>
+            <p className="text-sm text-bad">{t("Can't reach the panel server.")}</p>
+            <Button onClick={retry}>{t("Retry")}</Button>
           </div>
         </div>
       );

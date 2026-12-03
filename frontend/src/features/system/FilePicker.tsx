@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { fmtBytes } from "../../lib/format";
 import { cn } from "../../lib/cn";
+import { t } from "../../i18n";
 
 export interface FilePickerProps {
   /** What the control reads and is named while nothing is picked. */
@@ -22,7 +23,7 @@ export interface FilePickerProps {
  * System-only until something else needs it: Restore and the settings import both read a file in the browser, check it
  * before anything is sent, and never upload it as a form.
  */
-export function FilePicker({ label, changeLabel = "Change…", accept = "application/json,.json", file, onPick, disabled, className }: FilePickerProps) {
+export function FilePicker({ label, changeLabel = t("Change…"), accept = "application/json,.json", file, onPick, disabled, className }: FilePickerProps) {
   const id = useId();
   return (
     <div className={cn("flex min-w-0 flex-wrap items-center gap-2", className)}>

@@ -151,7 +151,7 @@ describe("Panel — traffic stats (G2)", () => {
 
   it("a port change is a connection write, and says it reached the live tunnel", async () => {
     const { api$, client } = await openPanel();
-    await waitFor(() => expect(field("Xray API port")).toHaveValue(10085));
+    await waitFor(() => expect(field("Xray API port")).toHaveValue("10085"));
     const keys$: unknown[] = [];
     client.getMutationCache().subscribe((event) => { if (event.type === "added") keys$.push(event.mutation.options.mutationKey); });
 
@@ -185,7 +185,7 @@ describe("Panel — traffic stats (G2)", () => {
 
   it("nothing is sent when a connection write started while the question was open", async () => {
     const { api$, client } = await openPanel({ status: { running: false, xray_state: "stopped", active_node_id: 1 } });
-    await waitFor(() => expect(field("Xray API port")).toHaveValue(10085));
+    await waitFor(() => expect(field("Xray API port")).toHaveValue("10085"));
     await fill(field("Xray API port"), "10086");
     await waitFor(() => expect(saveButton()).toBeEnabled());
     await userEvent.click(saveButton());
@@ -200,7 +200,7 @@ describe("Panel — traffic stats (G2)", () => {
   it("a 502 puts the whole card back, because the transaction rolled it back", async () => {
     const { api$ } = await openPanel({ status: { active_node_id: 1, xray_state: "working", running: true } });
     api$.putSettings.mockRejectedValueOnce(new ApiError(502, "xray -test rejected the rebuilt config"));
-    await waitFor(() => expect(field("Xray API port")).toHaveValue(10085));
+    await waitFor(() => expect(field("Xray API port")).toHaveValue("10085"));
 
     await fill(field("Xray API port"), "10086");
     await fill(field("Sample interval"), "2000");
@@ -208,7 +208,7 @@ describe("Panel — traffic stats (G2)", () => {
     await userEvent.click(saveButton());
 
     await screen.findByText("not saved, but applying to the tunnel failed: xray -test rejected the rebuilt config");
-    await waitFor(() => expect(field("Xray API port")).toHaveValue(10085));
+    await waitFor(() => expect(field("Xray API port")).toHaveValue("10085"));
     expect(field("Sample interval")).toHaveValue(1000);
   });
 
@@ -408,5 +408,17 @@ describe("Panel — danger zone (P5)", () => {
     await answer("Reset settings");
 
     await screen.findByText("not reset, but applying to the tunnel failed: xray -test rejected the rebuilt config");
+  });
+});
+
+describe("interface language", () => {
+  it("System › Panel offers English and Russian; picking Russian stores it", async () => {
+    mockSystem(mockApi());
+    renderApp("/system/panel");
+    const russian = await screen.findByRole("radio", { name: "Русский" });
+    expect(screen.getByRole("radio", { name: "English" })).toBeChecked();
+    await userEvent.click(russian);
+    expect(localStorage.getItem("v2pi-lang")).toBe("ru");
+    localStorage.removeItem("v2pi-lang");
   });
 });

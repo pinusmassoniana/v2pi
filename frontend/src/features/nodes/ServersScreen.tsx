@@ -29,6 +29,7 @@ import { useNodesStatus } from "./nodesStatus";
 import { listState, readDense, toSearch, writeDense, type ListState, type NodesSearch } from "./search";
 import { ServersToolbar } from "./ServersToolbar";
 import { OFFLINE_HINT } from "./useNodeActions";
+import { t } from "../../i18n";
 
 export interface ServersViewProps {
   search: NodesSearch;
@@ -43,7 +44,7 @@ export interface ServersViewProps {
 function LoadingRows() {
   return (
     <div role="status" aria-busy className="glass flex flex-col gap-2 p-4">
-      <p className="text-sm text-t2">Loading servers…</p>
+      <p className="text-sm text-t2">{t("Loading servers…")}</p>
       {[0, 1, 2, 3].map((row) => <Skeleton key={row} className="h-9" />)}
     </div>
   );
@@ -67,7 +68,7 @@ function useReorder() {
       return { previous };
     },
     onError: (error, _ids, context) => {
-      notifyError(error, "reorder failed");
+      notifyError(error, t("reorder failed"));
       if (context?.previous) queryClient.setQueryData(keys.nodes, context.previous);
       // The snapshot is only this move's best guess (a poll or another write may have landed meanwhile): re-read.
       void queryClient.invalidateQueries({ queryKey: keys.nodes });
@@ -180,9 +181,9 @@ export function ServersView({ search, groupOverride, hidden, children }: Servers
   const activeId = status?.activeId ?? null;
   const activeSince = status?.activeSince ?? null;
   let body: ReactNode;
-  if (failed) body = cardFallback([nodes, subs], "Servers did not load");
+  if (failed) body = cardFallback([nodes, subs], t("Servers did not load"));
   else if (!ready) body = <LoadingRows />;
-  else if (shown.length === 0) body = <EmptyState title={group === SERVERS ? "No servers here. Add one with Add server." : "No servers here"} />;
+  else if (shown.length === 0) body = <EmptyState title={group === SERVERS ? t("No servers here. Add one with Add server.") : t("No servers here")} />;
   else {
     const common = {
       rows, health: healthMap, activeId, activeSince, connection: connectedState(status, statusError), dense, menu: dialogs.menu, reorder,
@@ -201,11 +202,11 @@ export function ServersView({ search, groupOverride, hidden, children }: Servers
             {group === SERVERS ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button size="icon" aria-label="Add or import servers"><Ellipsis size={16} aria-hidden /></Button>
+                  <Button size="icon" aria-label={t("Add or import servers")}><Ellipsis size={16} aria-hidden /></Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent onCloseAutoFocus={headerMenu.onCloseAutoFocus}>
-                  <DropdownMenuItem onSelect={() => headerMenu.after(dialogs.openAdd)}>Add server</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => headerMenu.after(dialogs.openImport)}>Import</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => headerMenu.after(dialogs.openAdd)}>{t("Add server")}</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => headerMenu.after(dialogs.openImport)}>{t("Import")}</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : null}
@@ -217,7 +218,7 @@ export function ServersView({ search, groupOverride, hidden, children }: Servers
                 setSelecting(!selecting);
               }}
             >
-              {selecting ? "Done" : "Select"}
+              {selecting ? t("Done") : t("Select")}
             </Button>
           </div>
         ) : null}
@@ -232,14 +233,14 @@ export function ServersView({ search, groupOverride, hidden, children }: Servers
           actions={<GroupActions group={group} shown={shown} nodes={nodes.data} offline={statusError} />}
           manage={desktop ? (group === SERVERS ? (
             <>
-              <Button size="sm" onClick={dialogs.openImport}><Upload size={14} aria-hidden />Import</Button>
-              <Button size="sm" variant="primary" onClick={dialogs.openAdd}><Plus size={14} aria-hidden />Add server</Button>
+              <Button size="sm" onClick={dialogs.openImport}><Upload size={14} aria-hidden />{t("Import")}</Button>
+              <Button size="sm" variant="primary" onClick={dialogs.openAdd}><Plus size={14} aria-hidden />{t("Add server")}</Button>
             </>
-          ) : <span className="text-caption text-t3">Add server and Import live in the Servers group</span>) : undefined}
+          ) : <span className="text-caption text-t3">{t("Add server and Import live in the Servers group")}</span>) : undefined}
         />
         <FailoverNote armed={status?.failoverEnabled} lastFailoverAt={status?.lastFailoverAt ?? null} className="px-1" />
-        {statusError ? <p className="px-1 text-xs font-semibold text-bad">{OFFLINE_HINT}. Connecting is unavailable until it answers.</p> : null}
-        {ready ? staleNotice([nodes, health, subs], "Servers did not refresh") : null}
+        {statusError ? <p className="px-1 text-xs font-semibold text-bad">{t("{hint}. Connecting is unavailable until it answers.", { hint: OFFLINE_HINT })}</p> : null}
+        {ready ? staleNotice([nodes, health, subs], t("Servers did not refresh")) : null}
         {/* The rows still show, but every probe cell would read as never probed: say the health is what's missing. */}
         {ready && health.isError && health.data === undefined ? <ErrorState message={HEALTH_FAILED} onRetry={() => void health.refetch()} /> : null}
         {body}

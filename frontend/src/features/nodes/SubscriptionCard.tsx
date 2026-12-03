@@ -12,6 +12,7 @@ import { notifyError, notifyOk } from "../../components/ui/Toaster";
 import { cn } from "../../lib/cn";
 import { SubNetworks } from "./SubNetworks";
 import { deleteSubMessage, intervalText, quotaFraction, quotaText, refreshOneMessage, skippedText, skippedTotal } from "./subForm";
+import { t } from "../../i18n";
 
 export interface SubscriptionCardProps {
   sub: Subscription;
@@ -36,17 +37,17 @@ export const SubscriptionCard = memo(function SubscriptionCard({ sub, onEdit }: 
       if (outcome.error) notifyError(null, outcome.text);
       else notifyOk(outcome.text);
     },
-    onError: (error) => notifyError(error, `refresh of ${sub.name} failed`),
+    onError: (error) => notifyError(error, t("refresh of {name} failed", { name: sub.name })),
   });
   const pause = useMutation({
     mutationFn: (enabled: boolean) => updateWrite(sub.id, { enabled }),
-    onSuccess: (_saved, enabled) => notifyOk(enabled ? `Resumed ${sub.name}` : `Paused ${sub.name}`),
-    onError: (error, enabled) => notifyError(error, enabled ? "resume failed" : "pause failed"),
+    onSuccess: (_saved, enabled) => notifyOk(enabled ? t("Resumed {name}", { name: sub.name }) : t("Paused {name}", { name: sub.name })),
+    onError: (error, enabled) => notifyError(error, enabled ? t("resume failed") : t("pause failed")),
   });
   const remove = useMutation({
     mutationFn: () => deleteWrite(sub.id),
-    onSuccess: () => notifyOk(`Deleted ${sub.name}`),
-    onError: (error) => notifyError(error, "delete failed"),
+    onSuccess: () => notifyOk(t("Deleted {name}", { name: sub.name })),
+    onError: (error) => notifyError(error, t("delete failed")),
   });
 
   // Any refresh — this card's, another card's or Refresh all — holds every Refresh button: they would fetch and
@@ -68,9 +69,9 @@ export const SubscriptionCard = memo(function SubscriptionCard({ sub, onEdit }: 
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="truncate text-title font-bold tracking-tight text-t1">{sub.name}</h2>
         <span className="font-mono text-caption text-t3">#{sub.id}</span>
-        {!sub.enabled ? <Chip plain tone="neutral" className="text-t2">paused</Chip> : null}
+        {!sub.enabled ? <Chip plain tone="neutral" className="text-t2">{t("paused")}</Chip> : null}
         <Link to="/nodes" search={{ group: sub.id }} className="ml-auto text-xs font-semibold text-t1 hover:underline">
-          {sub.node_count} nodes
+          {t("{n} nodes", { n: sub.node_count })}
         </Link>
       </div>
 
@@ -79,15 +80,15 @@ export const SubscriptionCard = memo(function SubscriptionCard({ sub, onEdit }: 
           <button
             type="button"
             aria-expanded={skippedOpen}
-            aria-label={`Unsupported entries in ${sub.name}`}
+            aria-label={t("Unsupported entries in {name}", { name: sub.name })}
             onClick={() => setSkippedOpen(!skippedOpen)}
             className="text-caption font-semibold text-t2 underline decoration-dotted underline-offset-2 hover:text-t1"
           >
-            {unsupported} unsupported {unsupported === 1 ? "entry" : "entries"}
+            {t("{n} unsupported {n|entry|entries}", { n: unsupported })}
           </button>
           {skippedOpen ? (
             <p className="mt-0.5 text-caption text-t3">
-              {skippedText(sub.last_skipped)}, this panel connects VLESS servers only, so the feed's other entries were left out.
+              {t("{list}, this panel connects VLESS servers only, so the feed's other entries were left out.", { list: skippedText(sub.last_skipped) })}
             </p>
           ) : null}
         </div>
@@ -96,7 +97,7 @@ export const SubscriptionCard = memo(function SubscriptionCard({ sub, onEdit }: 
       <button
         type="button"
         aria-expanded={urlOpen}
-        aria-label={`URL of ${sub.name}`}
+        aria-label={t("URL of {name}", { name: sub.name })}
         title={sub.url}
         onClick={() => setUrlOpen(!urlOpen)}
         className={cn("text-left font-mono text-caption text-t2 hover:text-t1", urlOpen ? "break-all" : "truncate")}
@@ -106,11 +107,11 @@ export const SubscriptionCard = memo(function SubscriptionCard({ sub, onEdit }: 
 
       <div className="grid grid-cols-1 gap-2 text-xs md:grid-cols-3">
         <div className="min-w-0">
-          <p className="text-2xs font-semibold uppercase tracking-[.07em] text-t3">Data</p>
+          <p className="text-2xs font-semibold uppercase tracking-[.07em] text-t3">{t("Data")}</p>
           {fraction !== null ? (
             <div
               role="meter"
-              aria-label={`Data used by ${sub.name}`}
+              aria-label={t("Data used by {name}", { name: sub.name })}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(fraction * 100)}
@@ -122,17 +123,17 @@ export const SubscriptionCard = memo(function SubscriptionCard({ sub, onEdit }: 
           <p className="mt-1 truncate text-t2">{quota || "—"}</p>
         </div>
         <div className="min-w-0">
-          <p className="text-2xs font-semibold uppercase tracking-[.07em] text-t3">Auto-update</p>
+          <p className="text-2xs font-semibold uppercase tracking-[.07em] text-t3">{t("Auto-update")}</p>
           <p className="mt-1 text-t2">{intervalText(sub.interval_sec)}</p>
         </div>
         <div className="min-w-0">
-          <p className="text-2xs font-semibold uppercase tracking-[.07em] text-t3">Last refresh</p>
+          <p className="text-2xs font-semibold uppercase tracking-[.07em] text-t3">{t("Last refresh")}</p>
           <p className="mt-1 flex min-w-0 items-center gap-1 text-t2">
             {sub.last_error ? (
               <button
                 type="button"
                 aria-expanded={errorOpen}
-                aria-label={`Last error of ${sub.name}`}
+                aria-label={t("Last error of {name}", { name: sub.name })}
                 title={sub.last_error}
                 onClick={() => setErrorOpen(!errorOpen)}
                 className="shrink-0 font-bold text-bad"
@@ -143,7 +144,7 @@ export const SubscriptionCard = memo(function SubscriptionCard({ sub, onEdit }: 
             <span className="truncate">{sub.last_status ?? "—"}{sub.last_path ? ` (${sub.last_path})` : ""}</span>
           </p>
           {errorOpen && sub.last_error ? <p className="mt-0.5 break-words text-caption text-bad">{sub.last_error}</p> : null}
-          <p className="text-caption text-t3">{sub.last_fetched ? <>fetched <Ago at={sub.last_fetched} /></> : "never fetched"}</p>
+          <p className="text-caption text-t3">{sub.last_fetched ? <>{t("fetched")} <Ago at={sub.last_fetched} /></> : t("never fetched")}</p>
         </div>
       </div>
 
@@ -152,23 +153,23 @@ export const SubscriptionCard = memo(function SubscriptionCard({ sub, onEdit }: 
       <div className="flex flex-wrap items-center gap-1.5 border-t border-line pt-2.5">
         <Button size="sm" disabled={refreshing} onClick={() => refresh.mutate()}>
           <RefreshCw size={14} aria-hidden className={refresh.isPending ? "animate-spin" : undefined} />
-          {refresh.isPending ? "Refreshing…" : "Refresh"}
+          {refresh.isPending ? t("Refreshing…") : t("Refresh")}
         </Button>
         <Button size="sm" disabled={pause.isPending} onClick={() => pause.mutate(!sub.enabled)}>
           {sub.enabled ? <Pause size={14} aria-hidden /> : <Play size={14} aria-hidden />}
-          {sub.enabled ? "Pause" : "Resume"}
+          {sub.enabled ? t("Pause") : t("Resume")}
         </Button>
-        {onEdit ? <Button size="sm" onClick={() => onEdit(sub)}><Pencil size={14} aria-hidden />Edit</Button> : null}
+        {onEdit ? <Button size="sm" onClick={() => onEdit(sub)}><Pencil size={14} aria-hidden />{t("Edit")}</Button> : null}
         <Button
           size="sm"
           variant="danger"
           className="ml-auto"
           disabled={remove.isPending}
           onClick={async () => {
-            if (await confirm(deleteSubMessage(sub), { confirmLabel: "Delete" })) remove.mutate();
+            if (await confirm(deleteSubMessage(sub), { confirmLabel: t("Delete") })) remove.mutate();
           }}
         >
-          <Trash2 size={14} aria-hidden />Delete
+          <Trash2 size={14} aria-hidden />{t("Delete")}
         </Button>
       </div>
     </section>

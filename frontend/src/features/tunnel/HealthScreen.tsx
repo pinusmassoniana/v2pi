@@ -23,6 +23,7 @@ import { HealthStateStrip } from "./HealthStateStrip";
 import { useLiveSettingSwitch, type LiveSwitchKey } from "../gateway/GatewayDnsCard";
 import { IncidentsCard } from "./IncidentsCard";
 import { FailoverOrderCard } from "./FailoverScreen";
+import { t } from "../../i18n";
 
 type HealthPatch = ReturnType<typeof healthFormToPatch>;
 
@@ -46,12 +47,16 @@ function SwitchTarget() {
   const failover = useQuery(queries.failover());
   const count = failover.data?.order.length;
   const steps = [
-    { title: "Your failover order", text: count ? `${count} node${count === 1 ? "" : "s"}, top to bottom · takes priority` : "empty · add nodes below to take control", on: !!count },
-    { title: "Healthiest server from all", text: "automatic pick · used only while the failover order is empty", on: count === 0 },
+    {
+      title: t("Your failover order"),
+      text: count ? t("{n} {n|node|nodes}, top to bottom · takes priority", { n: count }) : t("empty · add nodes below to take control"),
+      on: !!count,
+    },
+    { title: t("Healthiest server from all"), text: t("automatic pick · used only while the failover order is empty"), on: count === 0 },
   ];
   return (
-    <div role="group" aria-label="Where failover switches to" className="flex flex-col gap-1.5">
-      <p className="text-caption font-semibold text-t2">Where it switches to</p>
+    <div role="group" aria-label={t("Where failover switches to")} className="flex flex-col gap-1.5">
+      <p className="text-caption font-semibold text-t2">{t("Where it switches to")}</p>
       <ol className="flex flex-col gap-1.5">
         {steps.map((step, i) => (
           <li key={step.title} className={cn("flex items-center gap-3 rounded-xl border border-line bg-glass px-3 py-2", !step.on && count !== undefined && "opacity-60")}>
@@ -60,7 +65,7 @@ function SwitchTarget() {
               <p className="text-sm font-semibold text-t1">{step.title}</p>
               <p className="text-caption text-t3">{step.text}</p>
             </div>
-            {step.on ? <Pill tone="ok">in use</Pill> : null}
+            {step.on ? <Pill tone="ok">{t("in use")}</Pill> : null}
           </li>
         ))}
       </ol>
@@ -103,7 +108,7 @@ function HealthForm({ settings }: { settings: Settings }) {
     onError: (error) => {
       // What was stored is not known after a failure: read the settings again.
       void queryClient.invalidateQueries({ queryKey: keys.settings });
-      notifyError(error, "health settings were not saved");
+      notifyError(error, t("health settings were not saved"));
     },
   });
 
@@ -133,45 +138,45 @@ function HealthForm({ settings }: { settings: Settings }) {
   return (
     <div className="flex flex-col gap-3">
       <div className="grid items-start gap-3 md:grid-cols-2">
-        <GlassCard aria-label="Health checks" className="flex flex-col gap-3">
-          <CardHeader title="Health checks" className="mb-0" aside={
-            <Controller control={control} name="health_enabled" render={({ field }) => <Toggle label="Health checks" checked={field.value} onCheckedChange={field.onChange} />} />
+        <GlassCard aria-label={t("Health checks")} className="flex flex-col gap-3">
+          <CardHeader title={t("Health checks")} className="mb-0" aside={
+            <Controller control={control} name="health_enabled" render={({ field }) => <Toggle label={t("Health checks")} checked={field.value} onCheckedChange={field.onChange} />} />
           } />
-          <p className="-mt-1 text-sm text-t2">Watches whether the connected node really works. Auto-failover needs this on.</p>
+          <p className="-mt-1 text-sm text-t2">{t("Watches whether the connected node really works. Auto-failover needs this on.")}</p>
           <div className={cn("flex flex-col gap-3", !master && "opacity-60")}>
-            <TextField label="Active-server check interval" hint="seconds" {...number} min={10} disabled={!master} error={errors.active_seconds?.message} {...register("active_seconds")} />
-            <Help>floor 10 s · default 60</Help>
-            <TextField label="Probe URL" hint={`≤ ${MAX_PROBE_URL} characters`} type="url" autoComplete="off" className="font-mono text-xs" disabled={!master} error={errors.health_probe_url?.message} {...register("health_probe_url")} />
+            <TextField label={t("Active-server check interval")} hint={t("seconds")} {...number} min={10} disabled={!master} error={errors.active_seconds?.message} {...register("active_seconds")} />
+            <Help>{t("floor 10 s · default 60")}</Help>
+            <TextField label={t("Probe URL")} hint={t("≤ {max} characters", { max: MAX_PROBE_URL })} type="url" autoComplete="off" className="font-mono text-xs" disabled={!master} error={errors.health_probe_url?.message} {...register("health_probe_url")} />
             <p className="text-xs leading-relaxed text-t2">{ACTIVE_CHECK_EXPLAINER}</p>
-            <SwitchRow title="Server sweep" text="TCP + direct HTTPS across the whole pool, for the Servers list. Failover does not need it.">
+            <SwitchRow title={t("Server sweep")} text={t("TCP + direct HTTPS across the whole pool, for the Servers list. Failover does not need it.")}>
               <Controller
                 control={control}
                 name="health_sweep_enabled"
-                render={({ field }) => <Toggle label="Server sweep" checked={field.value} disabled={!master} onCheckedChange={field.onChange} />}
+                render={({ field }) => <Toggle label={t("Server sweep")} checked={field.value} disabled={!master} onCheckedChange={field.onChange} />}
               />
             </SwitchRow>
-            <TextField label="Server sweep interval" hint="minutes" {...number} min={1} disabled={!master || !sweep} error={errors.sweep_minutes?.message} {...register("sweep_minutes")} />
-            <Help>stored as seconds · floor 1 min · default 30</Help>
+            <TextField label={t("Server sweep interval")} hint={t("minutes")} {...number} min={1} disabled={!master || !sweep} error={errors.sweep_minutes?.message} {...register("sweep_minutes")} />
+            <Help>{t("stored as seconds · floor 1 min · default 30")}</Help>
           </div>
         </GlassCard>
 
-        <GlassCard aria-label="Auto-failover" className="flex flex-col gap-3">
-          <CardHeader title="Auto-failover" className="mb-0" aside={
-            <Controller control={control} name="failover_enabled" render={({ field }) => <Toggle label="Auto-failover" checked={field.value} onCheckedChange={field.onChange} />} />
+        <GlassCard aria-label={t("Auto-failover")} className="flex flex-col gap-3">
+          <CardHeader title={t("Auto-failover")} className="mb-0" aside={
+            <Controller control={control} name="failover_enabled" render={({ field }) => <Toggle label={t("Auto-failover")} checked={field.value} onCheckedChange={field.onChange} />} />
           } />
-          <p className="-mt-1 text-sm text-t2">Moves to a standby node when the connected one fails, and back once it recovers.</p>
-          {!master ? <p className="text-xs text-warn">health checks are off, so failover can never fire</p> : null}
+          <p className="-mt-1 text-sm text-t2">{t("Moves to a standby node when the connected one fails, and back once it recovers.")}</p>
+          {!master ? <p className="text-xs text-warn">{t("health checks are off, so failover can never fire")}</p> : null}
           <div className={cn("flex flex-col gap-3", !failoverOn && "opacity-60")}>
             <SwitchTarget />
-            <TextField label="Failed checks before switching" hint="checks" {...number} min={1} max={1000} error={errors.hysteresis?.message} {...register("hysteresis")} />
-            <TextField label="Minimum time between switches" hint="seconds" {...number} min={0} error={errors.cooldown_seconds?.message} {...register("cooldown_seconds")} />
-            <TextField label="Healthy time before switching back" hint="minutes" {...number} min={1} max={1440} error={errors.failback_minutes?.message} {...register("failback_minutes")} />
-            <TextField label="Check standby nodes every" hint="seconds" {...number} min={10} max={3600} error={errors.real_interval?.message} {...register("real_interval")} />
-            <TextField label="Standby nodes checked at once" hint="per 20 s" {...number} min={1} max={20} error={errors.probe_batch?.message} {...register("probe_batch")} />
-            <p className="text-xs leading-relaxed text-t2">Each standby check starts a separate xray on the gateway, so the live connection is untouched.</p>
+            <TextField label={t("Failed checks before switching")} hint={t("checks")} {...number} min={1} max={1000} error={errors.hysteresis?.message} {...register("hysteresis")} />
+            <TextField label={t("Minimum time between switches")} hint={t("seconds")} {...number} min={0} error={errors.cooldown_seconds?.message} {...register("cooldown_seconds")} />
+            <TextField label={t("Healthy time before switching back")} hint={t("minutes")} {...number} min={1} max={1440} error={errors.failback_minutes?.message} {...register("failback_minutes")} />
+            <TextField label={t("Check standby nodes every")} hint={t("seconds")} {...number} min={10} max={3600} error={errors.real_interval?.message} {...register("real_interval")} />
+            <TextField label={t("Standby nodes checked at once")} hint={t("per 20 s")} {...number} min={1} max={20} error={errors.probe_batch?.message} {...register("probe_batch")} />
+            <p className="text-xs leading-relaxed text-t2">{t("Each standby check starts a separate xray on the gateway, so the live connection is untouched.")}</p>
             <p className="flex flex-wrap items-center gap-2 text-xs text-t2">
               {DEMOTION_NOTE}
-              <span className="rounded-full bg-glass-2 px-2 py-0.5 text-2xs font-semibold text-t3">fixed · not a setting</span>
+              <span className="rounded-full bg-glass-2 px-2 py-0.5 text-2xs font-semibold text-t3">{t("fixed · not a setting")}</span>
             </p>
           </div>
         </GlassCard>
@@ -180,8 +185,8 @@ function HealthForm({ settings }: { settings: Settings }) {
       <FailoverOrderCard failoverOn={failoverOn} failbackMin={settings.failback_minutes} />
 
       <div className="glass flex items-center gap-3 bg-solid p-2.5 max-md:sticky max-md:bottom-24 max-md:z-20">
-        <p className="min-w-0 flex-1 text-caption text-t3">{isDirty ? <span className="font-semibold text-warn">● unsaved changes · </span> : null}{NO_REAPPLY_NOTE}</p>
-        <Button variant="primary" disabled={!isDirty || invalid || saving} onClick={() => void submit()}>{save.isPending ? "Saving…" : "Save"}</Button>
+        <p className="min-w-0 flex-1 text-caption text-t3">{isDirty ? <span className="font-semibold text-warn">{t("● unsaved changes")} · </span> : null}{NO_REAPPLY_NOTE}</p>
+        <Button variant="primary" disabled={!isDirty || invalid || saving} onClick={() => void submit()}>{save.isPending ? t("Saving…") : t("Save")}</Button>
       </div>
     </div>
   );
@@ -191,13 +196,23 @@ interface TrafficSwitch { key: LiveSwitchKey; title: string; text: string }
 
 /** The switches on the traffic-exceptions card. Each is its own live write, outside the form: unlike the form, they re-apply the tunnel. */
 const TRAFFIC_SWITCHES: readonly TrafficSwitch[] = [
-  { key: "tailnet_failopen", title: "Tailscale direct when the node is down", text: "Tailscale goes through the tunnel; only while the node is unreachable does it go direct, so the tailnet stays up. Nothing else leaves the tunnel." },
-  { key: "cf_tunnel_keep_ip", title: "Cloudflare Tunnel", text: "Keep the edge address cloudflared picked instead of re-resolving its name. Turn off only if a tunnel misbehaves." },
+  {
+    key: "tailnet_failopen",
+    title: t("Tailscale direct when the node is down"),
+    text: t("Tailscale goes through the tunnel; only while the node is unreachable does it go direct, so the tailnet stays up. Nothing else leaves the tunnel."),
+  },
+  {
+    key: "cf_tunnel_keep_ip",
+    title: "Cloudflare Tunnel",
+    text: t("Keep the edge address cloudflared picked instead of re-resolving its name. Turn off only if a tunnel misbehaves."),
+  },
 ];
 
 function useTrafficSwitch({ key, title }: TrafficSwitch) {
   return useLiveSettingSwitch(key, title,
-    ({ on, active }) => (active ? `${title} ${on ? "on" : "off"} · applied to the live tunnel` : "saved, applies on next Connect"));
+    ({ on, active }) => (active
+      ? on ? t("{title} on · applied to the live tunnel", { title }) : t("{title} off · applied to the live tunnel", { title })
+      : t("saved, applies on next Connect")));
 }
 
 function TrafficSwitchRow({ spec }: { spec: TrafficSwitch }) {
@@ -212,10 +227,10 @@ function TrafficSwitchRow({ spec }: { spec: TrafficSwitch }) {
 /** Traffic exceptions: per-service switches, saved as soon as they are flipped. */
 function TrafficExceptionsCard() {
   return (
-    <GlassCard aria-label="Traffic exceptions" className="flex flex-col gap-3">
-      <CardHeader title="Traffic exceptions" className="mb-0" />
+    <GlassCard aria-label={t("Traffic exceptions")} className="flex flex-col gap-3">
+      <CardHeader title={t("Traffic exceptions")} className="mb-0" />
       {TRAFFIC_SWITCHES.map((spec) => <TrafficSwitchRow key={spec.key} spec={spec} />)}
-      <p className="text-caption text-t3">saved as soon as you flip it · re-applies the live tunnel</p>
+      <p className="text-caption text-t3">{t("saved as soon as you flip it · re-applies the live tunnel")}</p>
     </GlassCard>
   );
 }
@@ -230,7 +245,7 @@ export function Health() {
       {settings.data ? (
         <HealthForm settings={settings.data} />
       ) : settings.isError ? (
-        <ErrorState message="Health settings did not load" onRetry={() => void settings.refetch()} />
+        <ErrorState message={t("Health settings did not load")} onRetry={() => void settings.refetch()} />
       ) : (
         <div aria-busy className="grid gap-3 md:grid-cols-2">
           <Skeleton className="h-96" />

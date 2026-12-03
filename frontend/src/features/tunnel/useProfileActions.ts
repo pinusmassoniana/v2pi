@@ -9,6 +9,7 @@ import { confirm } from "../../components/confirm";
 import { notifyError, notifyOk } from "../../components/ui/Toaster";
 import { nodeLabel } from "../../lib/nodeHealth";
 import { ACTIVE_NODE_CHANGED, NO_ACTIVE_NODE, applyActiveConfirmMessage, deleteProfileMessage } from "./profileForm";
+import { t } from "../../i18n";
 
 /** The profile as the list holds it now: whether it is live may have changed while a question was open. */
 function latest(client: QueryClient, profile: TuningProfile): TuningProfile {
@@ -52,29 +53,29 @@ export function useProfileActions(editor: { edit: (profile: TuningProfile) => Pr
   const apply = useMutation({
     mutationKey: PROFILE_CONNECTION_WRITE,
     mutationFn: (profile: TuningProfile) => applyWrite(profile.id),
-    onSuccess: (result) => notifyOk(`applied to active node ${result.node_id}`),
+    onSuccess: (result) => notifyOk(t("applied to active node {id}", { id: result.node_id })),
     onError: (error) => {
       if (error instanceof ApiError && error.status === 409) notifyError(null, NO_ACTIVE_NODE);
-      else failed("applyProfileActive", "not applied", "apply failed")(error);
+      else failed("applyProfileActive", t("not applied"), t("apply failed"))(error);
     },
   });
   const makeDefault = useMutation({
     mutationKey: PROFILE_CONNECTION_WRITE,
     mutationFn: (profile: TuningProfile) => defaultWrite(profile.id),
-    onSuccess: () => notifyOk("default updated"),
-    onError: failed("setDefaultProfile", "default not changed", "set-default failed"),
+    onSuccess: () => notifyOk(t("default updated")),
+    onError: failed("setDefaultProfile", t("default not changed"), t("set-default failed")),
   });
   const removeLive = useMutation({
     mutationKey: PROFILE_CONNECTION_WRITE,
     mutationFn: (profile: TuningProfile) => deleteWrite(profile.id),
-    onSuccess: (_result, profile) => notifyOk(`deleted "${profile.name}"`),
-    onError: failed("deleteProfile", "not deleted", "delete failed"),
+    onSuccess: (_result, profile) => notifyOk(t('deleted "{name}"', { name: profile.name })),
+    onError: failed("deleteProfile", t("not deleted"), t("delete failed")),
   });
   const removePlain = useMutation({
     mutationKey: PROFILE_WRITE,
     mutationFn: (profile: TuningProfile) => deleteWrite(profile.id),
-    onSuccess: (_result, profile) => notifyOk(`deleted "${profile.name}"`),
-    onError: failed("deleteProfile", "not deleted", "delete failed"),
+    onSuccess: (_result, profile) => notifyOk(t('deleted "{name}"', { name: profile.name })),
+    onError: failed("deleteProfile", t("not deleted"), t("delete failed")),
   });
   const { mutate: applyMutate } = apply;
   const { mutate: defaultMutate } = makeDefault;
@@ -88,7 +89,7 @@ export function useProfileActions(editor: { edit: (profile: TuningProfile) => Pr
       return;
     }
     const nodes = await queryClient.ensureQueryData(queries.nodes()).catch(() => undefined);
-    if (!(await confirm(applyActiveConfirmMessage(profile.name, nodeLabel(nodes, activeId)), { confirmLabel: "Apply" }))) return;
+    if (!(await confirm(applyActiveConfirmMessage(profile.name, nodeLabel(nodes, activeId)), { confirmLabel: t("Apply") }))) return;
     if (isConnectionBusy(queryClient) || isProfileBusy(queryClient)) {
       notifyError(null, isConnectionBusy(queryClient) ? CONNECTION_BUSY : PROFILE_BUSY);
       return;
@@ -106,7 +107,7 @@ export function useProfileActions(editor: { edit: (profile: TuningProfile) => Pr
   const onMakeDefault = useCallback((profile: TuningProfile) => defaultMutate(profile), [defaultMutate]);
 
   const onDelete = useCallback(async (profile: TuningProfile) => {
-    if (!(await confirm(deleteProfileMessage(profile), { confirmLabel: "Delete" }))) return;
+    if (!(await confirm(deleteProfileMessage(profile), { confirmLabel: t("Delete") }))) return;
     const now = latest(queryClient, profile);
     if (isProfileBusy(queryClient) || (now.is_active && isConnectionBusy(queryClient))) {
       notifyError(null, isProfileBusy(queryClient) ? PROFILE_BUSY : CONNECTION_BUSY);

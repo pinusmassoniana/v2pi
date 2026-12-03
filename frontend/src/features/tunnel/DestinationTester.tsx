@@ -14,6 +14,7 @@ import {
   LIVE_DISAGREES, LIVE_SUBTITLE, TESTER_PLACEHOLDER, TESTER_SUBTITLE, addableRule, liveOutcome,
   testDestination, type RuleAction, type StagedRouting,
 } from "./rules";
+import { t } from "../../i18n";
 
 export interface DestinationTesterProps {
   state: StagedRouting;
@@ -50,7 +51,7 @@ export const DestinationTester = memo(function DestinationTester({ state, device
   // the latest ask while this input is unchanged: every change resets it, so an answer still on its way is dropped
   // instead of shown — or offered as a rule — for the new destination. A stale answer is worse than none.
   function run() {
-    ask.mutate(undefined, { onSuccess: setLive, onError: (error) => notifyError(error, "the live test failed") });
+    ask.mutate(undefined, { onSuccess: setLive, onError: (error) => notifyError(error, t("the live test failed")) });
   }
   function forget() {
     setLive(null);
@@ -63,8 +64,8 @@ export const DestinationTester = memo(function DestinationTester({ state, device
 
   const addable = live?.ok ? addableRule(live) : null;
   return (
-    <GlassCard aria-label="Destination tester" className={cn("flex flex-col gap-2.5", className)}>
-      <CardHeader title="Destination tester" detail={LIVE_SUBTITLE} className="mb-0" />
+    <GlassCard aria-label={t("Destination tester")} className={cn("flex flex-col gap-2.5", className)}>
+      <CardHeader title={t("Destination tester")} detail={LIVE_SUBTITLE} className="mb-0" />
       <label htmlFor={id} className="text-xs text-t3">{TESTER_SUBTITLE}</label>
       <div className="flex flex-wrap items-center gap-2">
         <Input
@@ -76,20 +77,20 @@ export const DestinationTester = memo(function DestinationTester({ state, device
           onChange={(event) => update(event.target.value)}
           className="min-w-0 flex-1 font-mono text-xs md:max-w-80"
         />
-        <Select aria-label="Network" value={network} onChange={(event) => { setNetwork(event.target.value as "tcp" | "udp"); forget(); }} className="h-9 w-20">
+        <Select aria-label={t("Network")} value={network} onChange={(event) => { setNetwork(event.target.value as "tcp" | "udp"); forget(); }} className="h-9 w-20">
           <option value="tcp">tcp</option>
           <option value="udp">udp</option>
         </Select>
         {devices.length ? (
-          <Select aria-label="As device" value={sourceIp} onChange={(event) => { setSourceIp(event.target.value); forget(); }} className="h-9 w-40">
-            <option value="">any device</option>
+          <Select aria-label={t("As device")} value={sourceIp} onChange={(event) => { setSourceIp(event.target.value); forget(); }} className="h-9 w-40">
+            <option value="">{t("any device")}</option>
             {devices.map((device) => (
               <option key={device.ip} value={device.ip}>{device.name || device.ip}</option>
             ))}
           </Select>
         ) : null}
         <Button size="sm" disabled={!input.trim() || ask.isPending} onClick={run}>
-          {ask.isPending ? "Asking…" : "Test live"}
+          {ask.isPending ? t("Asking…") : t("Test live")}
         </Button>
       </div>
 
@@ -121,7 +122,7 @@ export const DestinationTester = memo(function DestinationTester({ state, device
 
       {addable && onAddRule ? (
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-caption text-t3">Add a rule for {addable.value}:</span>
+          <span className="text-caption text-t3">{t("Add a rule for {value}:", { value: addable.value })}</span>
           {(["direct", "proxy", "block"] as const).map((action) => (
             <Button key={action} size="sm" variant="ghost" className={ACTION_TEXT[action]}
               onClick={() => onAddRule(addable.type, addable.value, action)}>

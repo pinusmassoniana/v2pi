@@ -1,6 +1,7 @@
 import { useBlocker } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { confirm } from "../components/confirm";
+import { t } from "../i18n";
 
 export { closeGuarded } from "../components/confirm";
 
@@ -35,7 +36,7 @@ export function useUnsavedEditsBlocker(): void {
   useEffect(() => {
     if (status !== "blocked") return;
     let stale = false;
-    void confirm("Discard unsaved changes and leave this screen?", { confirmLabel: "Discard" }).then((ok) => {
+    void confirm(t("Discard unsaved changes and leave this screen?"), { confirmLabel: t("Discard") }).then((ok) => {
       if (stale) return;
       if (ok) proceed?.();
       else reset?.();

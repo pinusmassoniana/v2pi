@@ -3,6 +3,7 @@ import { useFieldArray, type Control, type UseFormRegister } from "react-hook-fo
 import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
 import type { SubFormValues } from "./subForm";
+import { t } from "../../i18n";
 
 export interface KeyValueRowsEditorProps {
   name: "headers" | "queries";
@@ -29,9 +30,9 @@ export function KeyValueRowsEditor({ name, control, register, legend, item, addL
       {fields.length === 0 ? <p className="text-xs text-t3">{empty}</p> : null}
       {fields.map((field, index) => (
         <div key={field.id} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.25rem] gap-1.5">
-          <Input aria-label={`${item} ${index + 1} name`} placeholder={keyPlaceholder} className="h-9 font-mono text-xs" {...register(`${name}.${index}.key`)} />
-          <Input aria-label={`${item} ${index + 1} value`} placeholder="value" className="h-9 font-mono text-xs" {...register(`${name}.${index}.value`)} />
-          <Button size="icon" variant="ghost" aria-label={`Remove ${item.toLowerCase()} ${index + 1}`} onClick={() => remove(index)}>
+          <Input aria-label={t("{item} {n} name", { item, n: index + 1 })} placeholder={keyPlaceholder} className="h-9 font-mono text-xs" {...register(`${name}.${index}.key`)} />
+          <Input aria-label={t("{item} {n} value", { item, n: index + 1 })} placeholder={t("value")} className="h-9 font-mono text-xs" {...register(`${name}.${index}.value`)} />
+          <Button size="icon" variant="ghost" aria-label={t("Remove {item} {n}", { item: item.toLowerCase(), n: index + 1 })} onClick={() => remove(index)}>
             <X size={14} aria-hidden />
           </Button>
         </div>

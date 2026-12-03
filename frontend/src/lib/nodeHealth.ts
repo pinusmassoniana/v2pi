@@ -3,6 +3,7 @@
 import type { Node, NodeHealth, Status, TrafficFrame } from "../api/client";
 import type { LatencyRowData } from "../components/data/types";
 import { flagEmoji } from "./flag";
+import { t } from "../i18n";
 
 /** The live probe a traffic frame carries (about one node), or null. */
 export type ActiveProbe = TrafficFrame["active"];
@@ -20,13 +21,13 @@ export function activeNode(nodes: readonly Node[] | undefined, activeId: number 
 
 /** A node's name; "node #N" while the node list has not loaded (or no longer lists it). */
 export function nodeLabel(nodes: readonly Node[] | undefined, id: number): string {
-  return nodes?.find((n) => n.id === id)?.name ?? `node #${id}`;
+  return nodes?.find((n) => n.id === id)?.name ?? t("node #{id}", { id });
 }
 
 /** The active node as every surface names it: its name, "node #N" before the list loads, "No node" when none is active. */
 export function activeNodeLabel(status: Status | undefined, nodes: readonly Node[] | undefined): string {
   const id = status?.active_node_id ?? null;
-  return id === null ? "No node" : nodeLabel(nodes, id);
+  return id === null ? t("No node") : nodeLabel(nodes, id);
 }
 
 /** Whether the active node carries traffic, as far as the status poll tells: "connected", "not running", "unknown". */
@@ -79,7 +80,7 @@ export function everProbed(checkedAt: string | null | undefined): boolean {
 /** "5 s ago", "4 min ago"; null when the time is missing or unreadable (never probed, never fetched). */
 export function checkedAgo(at: string | null | undefined, nowMs: number): string | null {
   const ms = timestampMs(at);
-  return ms === null ? null : `${probeAge(nowMs - ms)} ago`;
+  return ms === null ? null : t("{age} ago", { age: probeAge(nowMs - ms) });
 }
 
 /** Active row: "42 ms · live", "probe failed", or "health stale"; dimmed while the frame is not live. */

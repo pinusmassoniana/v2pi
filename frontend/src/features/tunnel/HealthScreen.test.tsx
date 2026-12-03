@@ -123,7 +123,7 @@ describe("Health & failover › form (G3, G4)", () => {
     const active = within(monitoring()).getByLabelText("Active-server check interval");
     await userEvent.clear(active);
     await userEvent.type(active, "5");
-    expect(active).toHaveAccessibleDescription("Active-server check interval must be ≥ 10 s");
+    expect(active).toHaveAccessibleDescription("seconds Active-server check interval must be ≥ 10 s");
     expect(saveButton()).toBeDisabled();
     await userEvent.clear(within(monitoring()).getByLabelText("Server sweep interval"));
     await userEvent.type(within(monitoring()).getByLabelText("Server sweep interval"), "0");

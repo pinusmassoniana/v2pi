@@ -3,12 +3,13 @@
 import { z } from "zod";
 import type { RefreshAllResult, RefreshResult, SkippedEntries, Subscription, SubscriptionIn } from "../../api/client";
 import { compactBytes } from "../../lib/format";
+import { t } from "../../i18n";
 import { NO_PROFILE, profileFromValue, profileValue } from "../../lib/profiles";
 
 /** backend _MAX_FIELD / _MAX_URL */
 export const MAX_NAME = 512;
 export const MAX_URL = 2048;
-export const MINUTES_MESSAGE = "minutes must be a whole number, 0 or more";
+export const MINUTES_MESSAGE = t("minutes must be a whole number, 0 or more");
 
 // Re-exported: subscriptions, devices and usage all word bytes the same way, and the helper
 // itself lives in lib/format so a card cannot pull this module (and zod with it) into the
@@ -53,12 +54,12 @@ export interface ClientPreset {
   note: string;
 }
 
-const HAPP_NOTE = "Header names as Happ sends them (Remnawave's HWID standard, and a captured Android request).";
+const HAPP_NOTE = t("Header names as Happ sends them (Remnawave's HWID standard, and a captured Android request).");
 
 export const CLIENT_PRESETS: readonly ClientPreset[] = [
   {
-    id: "v2pi", label: "v2pi (default)", headers: DEFAULT_HEADERS,
-    note: "Coarse OS data and the panel's own user agent. No device ID is sent.",
+    id: "v2pi", label: t("v2pi (default)"), headers: DEFAULT_HEADERS,
+    note: t("Coarse OS data and the panel's own user agent. No device ID is sent."),
   },
   {
     id: "happ-android", label: "Happ · Android",
@@ -72,7 +73,7 @@ export const CLIENT_PRESETS: readonly ClientPreset[] = [
       { key: "accept-encoding", value: "gzip" },
       { key: "connection", value: "close" },
     ],
-    note: `${HAPP_NOTE} This set matches a real Android request; the version, OS version and model are plausible values.`,
+    note: `${HAPP_NOTE} ${t("This set matches a real Android request; the version, OS version and model are plausible values.")}`,
   },
   {
     id: "happ-ios", label: "Happ · iOS",
@@ -85,7 +86,7 @@ export const CLIENT_PRESETS: readonly ClientPreset[] = [
       { key: "x-device-locale", value: "ru" },
       { key: "accept-encoding", value: "gzip" },
     ],
-    note: `${HAPP_NOTE} The iOS user agent is not documented anywhere: it assumes the same "Happ/<version>" as Android.`,
+    note: `${HAPP_NOTE} ${t("The iOS user agent is not documented anywhere: it assumes the same \"Happ/<version>\" as Android.")}`,
   },
   {
     id: "happ-windows", label: "Happ · Windows",
@@ -98,7 +99,7 @@ export const CLIENT_PRESETS: readonly ClientPreset[] = [
       { key: "x-device-locale", value: "ru" },
       { key: "accept-encoding", value: "gzip" },
     ],
-    note: `${HAPP_NOTE} Desktop values are not documented: the user agent, model and ID format are plausible guesses.`,
+    note: `${HAPP_NOTE} ${t("Desktop values are not documented: the user agent, model and ID format are plausible guesses.")}`,
   },
   {
     id: "happ-macos", label: "Happ · macOS",
@@ -111,7 +112,7 @@ export const CLIENT_PRESETS: readonly ClientPreset[] = [
       { key: "x-device-locale", value: "ru" },
       { key: "accept-encoding", value: "gzip" },
     ],
-    note: `${HAPP_NOTE} On a Mac Happ is the App Store app; the user agent, model and ID format are plausible guesses.`,
+    note: `${HAPP_NOTE} ${t("On a Mac Happ is the App Store app; the user agent, model and ID format are plausible guesses.")}`,
   },
   {
     id: "v2raytun", label: "v2RayTun · Android",
@@ -124,7 +125,7 @@ export const CLIENT_PRESETS: readonly ClientPreset[] = [
       { key: "x-app-version", value: "5.25.80" },
       { key: "accept-encoding", value: "gzip" },
     ],
-    note: "Header names from v2RayTun's docs, the user agent from a public UA database, the app version from its store listing. The model and ID format are plausible guesses.",
+    note: t("Header names from v2RayTun's docs, the user agent from a public UA database, the app version from its store listing. The model and ID format are plausible guesses."),
   },
   {
     id: "v2rayng", label: "v2rayNG",
@@ -133,7 +134,7 @@ export const CLIENT_PRESETS: readonly ClientPreset[] = [
       { key: "connection", value: "close" },
       { key: "accept-encoding", value: "gzip" },
     ],
-    note: "Taken from v2rayNG's own source (latest stable release). It sends no device ID.",
+    note: t("Taken from v2rayNG's own source (latest stable release). It sends no device ID."),
   },
   {
     id: "hiddify", label: "Hiddify",
@@ -141,7 +142,7 @@ export const CLIENT_PRESETS: readonly ClientPreset[] = [
       { key: "user-agent", value: "HiddifyNext/4.1.1 (android) like ClashMeta v2ray sing-box" },
       { key: "accept-encoding", value: "gzip" },
     ],
-    note: "Taken from Hiddify's own source (latest release). It sends no device ID.",
+    note: t("Taken from Hiddify's own source (latest release). It sends no device ID."),
   },
 ];
 
@@ -169,15 +170,16 @@ export function changesDeviceId(before: readonly KeyValue[], after: readonly Key
   return hwid(before) !== hwid(after);
 }
 
-export const DEVICE_CHANGE_WARNING =
+export const DEVICE_CHANGE_WARNING = t(
   "This changes the device ID the provider sees. A provider that limits devices counts it as a new one. "
-  + "It can use up a slot, or push one of your other devices out.";
+  + "It can use up a slot, or push one of your other devices out.",
+);
 
 const rows = z.array(z.object({ key: z.string(), value: z.string() }));
 
 export const subFormSchema = z.object({
-  name: z.string().trim().min(1, "name is required").max(MAX_NAME, `name is at most ${MAX_NAME} characters`),
-  url: z.string().trim().min(1, "URL is required").max(MAX_URL, `URL is at most ${MAX_URL} characters`),
+  name: z.string().trim().min(1, t("name is required")).max(MAX_NAME, t("name is at most {n} characters", { n: MAX_NAME })),
+  url: z.string().trim().min(1, t("URL is required")).max(MAX_URL, t("URL is at most {n} characters", { n: MAX_URL })),
   minutes: z.string().trim().regex(/^\d+$/, MINUTES_MESSAGE),
   enabled: z.boolean(),
   default_profile_id: z.string(),
@@ -251,13 +253,13 @@ export function quotaFraction(sub: Pick<Subscription, "up_bytes" | "down_bytes" 
 export function quotaText(sub: Pick<Subscription, "up_bytes" | "down_bytes" | "total_bytes" | "expire_at">): string {
   const parts: string[] = [];
   if (sub.total_bytes !== null) parts.push(`${compactBytes((sub.up_bytes ?? 0) + (sub.down_bytes ?? 0))} / ${compactBytes(sub.total_bytes)}`);
-  if (sub.expire_at) parts.push(`exp ${new Date(sub.expire_at * 1000).toISOString().slice(0, 10)}`);
+  if (sub.expire_at) parts.push(t("exp {date}", { date: new Date(sub.expire_at * 1000).toISOString().slice(0, 10) }));
   return parts.join(" · ");
 }
 
 /** U1 auto-update. */
 export function intervalText(intervalSec: number): string {
-  return intervalSec > 0 ? `every ${secondsToMinutes(intervalSec)} min` : "off";
+  return intervalSec > 0 ? t("every {n} min", { n: secondsToMinutes(intervalSec) }) : t("off");
 }
 
 /** A6: how the backend's fixed skip labels are written for a person. An unknown key (a newer
@@ -265,7 +267,7 @@ export function intervalText(intervalSec: number): string {
 const SKIPPED_NAMES: Record<string, string> = {
   vmess: "VMess", trojan: "Trojan", ss: "Shadowsocks", hysteria2: "Hysteria2", tuic: "TUIC",
   wireguard: "WireGuard", socks: "SOCKS", http: "HTTP", snell: "Snell", anytls: "AnyTLS",
-  juicity: "Juicity", mieru: "Mieru", invalid: "unusable", other: "other",
+  juicity: "Juicity", mieru: "Mieru", invalid: t("unusable"), other: t("other"),
 };
 
 export function skippedTotal(skipped: SkippedEntries | null | undefined): number {
@@ -284,8 +286,8 @@ export function skippedText(skipped: SkippedEntries | null | undefined): string 
 /** N4 import: "imported 2/3 node(s) (clash) · 4 unsupported (Trojan ×4)". */
 export function importedMessage(result: { added: number; total: number; format: string; skipped?: SkippedEntries }): string {
   const unsupported = skippedTotal(result.skipped);
-  const tail = unsupported > 0 ? ` · ${unsupported} unsupported (${skippedText(result.skipped)})` : "";
-  return `imported ${result.added}/${result.total} node(s) (${result.format})${tail}`;
+  const tail = unsupported > 0 ? ` · ${t("{n} unsupported ({list})", { n: unsupported, list: skippedText(result.skipped) })}` : "";
+  return `${t("imported {added}/{total} node(s) ({format})", { added: result.added, total: result.total, format: result.format })}${tail}`;
 }
 
 export interface Outcome { text: string; error: boolean }
@@ -293,19 +295,19 @@ export interface Outcome { text: string; error: boolean }
 /** U2: refreshSub never throws on a fetch or parse failure — it answers ok: false with a status or error. */
 export function refreshOneMessage(name: string, result: RefreshResult | null | undefined): Outcome {
   const error = Boolean(result?.error) || result?.ok === false;
-  return { text: `${name}: ${result?.status ?? result?.error ?? "refreshed"}`, error };
+  return { text: `${name}: ${result?.status ?? result?.error ?? t("refreshed")}`, error };
 }
 
 /** U3: "1/2 refreshed · 1 failed — home: fetch failed: timeout", naming at most three failures. */
 export function refreshAllMessage(result: RefreshAllResult): Outcome {
   const results = Array.isArray(result.results) ? result.results : Object.values(result.results ?? {});
   const failures = results.filter((item) => item.error || item.ok === false);
-  const details = failures.slice(0, 3).map((item) => `${item.name ?? `#${item.id ?? "?"}`}: ${item.error ?? item.status ?? "failed"}`).join(" · ");
-  const failed = result.failed > 0 ? ` · ${result.failed} failed${details ? `: ${details}` : ""}` : "";
-  return { text: `${result.succeeded}/${result.attempted} refreshed${failed}`, error: result.failed > 0 };
+  const details = failures.slice(0, 3).map((item) => `${item.name ?? `#${item.id ?? "?"}`}: ${item.error ?? item.status ?? t("failed")}`).join(" · ");
+  const failed = result.failed > 0 ? ` · ${t("{n} failed", { n: result.failed })}${details ? `: ${details}` : ""}` : "";
+  return { text: `${t("{done}/{total} refreshed", { done: result.succeeded, total: result.attempted })}${failed}`, error: result.failed > 0 };
 }
 
 /** U6: the confirmation, word for word — delete_subscription detaches the nodes before dropping the row (nodes/store.py). */
 export function deleteSubMessage(sub: Pick<Subscription, "name" | "node_count">): string {
-  return `Delete subscription "${sub.name}"? Its ${sub.node_count} node(s) are detached to Servers (an active connection is kept).`;
+  return t("Delete subscription \"{name}\"? Its {n} node(s) are detached to Servers (an active connection is kept).", { name: sub.name, n: sub.node_count });
 }

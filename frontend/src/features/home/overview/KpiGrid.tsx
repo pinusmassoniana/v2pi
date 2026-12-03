@@ -4,12 +4,13 @@ import { cn } from "../../../lib/cn";
 import { fmtBytes, fmtRate, splitUnit } from "../../../lib/format";
 import { recentValues, sessionTotals, type SessionTotals } from "../derive";
 import { LiveChip } from "./LiveChip";
+import { t } from "../../../i18n";
 
 const SPARK_WINDOW_MS = 5 * 60_000;
 const SOURCE: Record<SessionTotals["source"], string> = {
-  session: "since the last connect",
-  lifetime: "data used",
-  totals: "since xray started",
+  session: t("since the last connect"),
+  lifetime: t("data used"),
+  totals: t("since xray started"),
 };
 const NONE = { value: "—", unit: "" };
 
@@ -29,10 +30,10 @@ export function KpiGrid({ className }: { className?: string }) {
 
   return (
     <div className={cn("grid grid-cols-2 gap-3", className)}>
-      <Kpi label="↓ Download" value={down.value} unit={down.unit} sub="last 5 min" spark={trend("down")} dim={stale} />
-      <Kpi label="↑ Upload" value={up.value} unit={up.unit} sub="last 5 min" spark={trend("up")} sparkSeries="up" dim={stale} />
-      <Kpi label="↓ Session total" value={totalDown.value} unit={totalDown.unit} sub={totals ? SOURCE[totals.source] : "traffic stats feed"} aside={live} dim={stale} />
-      <Kpi label="↑ Session total" value={totalUp.value} unit={totalUp.unit} sub={totals ? SOURCE[totals.source] : "traffic stats feed"} dim={stale} />
+      <Kpi label={t("↓ Download")} value={down.value} unit={down.unit} sub={t("last 5 min")} spark={trend("down")} dim={stale} />
+      <Kpi label={t("↑ Upload")} value={up.value} unit={up.unit} sub={t("last 5 min")} spark={trend("up")} sparkSeries="up" dim={stale} />
+      <Kpi label={t("↓ Session total")} value={totalDown.value} unit={totalDown.unit} sub={totals ? SOURCE[totals.source] : t("traffic stats feed")} aside={live} dim={stale} />
+      <Kpi label={t("↑ Session total")} value={totalUp.value} unit={totalUp.unit} sub={totals ? SOURCE[totals.source] : t("traffic stats feed")} dim={stale} />
     </div>
   );
 }

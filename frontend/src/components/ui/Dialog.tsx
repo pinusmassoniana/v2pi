@@ -4,6 +4,7 @@ import { useCallback, useRef, useState, type ComponentProps, type ReactNode } fr
 import { cn } from "../../lib/cn";
 import { closeGuarded } from "../confirm";
 import { Button } from "./Button";
+import { t } from "../../i18n";
 
 /**
  * A dialog root. With `dirty` (and a controlled `open`), closing it by Escape, a click outside or a
@@ -66,7 +67,7 @@ export function useOverlayFocus(initial: InitialFocus = "field") {
 export function CloseButton() {
   return (
     <Primitive.Close asChild>
-      <Button size="icon" variant="ghost" aria-label="Close" className="-mr-1.5 -mt-1.5 size-8 shrink-0">
+      <Button size="icon" variant="ghost" aria-label={t("Close")} className="-mr-1.5 -mt-1.5 size-8 shrink-0">
         <X size={16} aria-hidden />
       </Button>
     </Primitive.Close>
@@ -77,7 +78,7 @@ export function CloseButton() {
 export function OverlayPortal({ className, children }: { className?: string; children: ReactNode }) {
   return (
     <Primitive.Portal>
-      <Primitive.Overlay className={cn("fixed inset-0 z-50 bg-[rgba(4,3,10,.6)] backdrop-blur-sm", className)} />
+      <Primitive.Overlay className={cn("fixed inset-0 z-50 bg-[rgba(4,3,10,.6)] backdrop-blur-sm [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none", className)} />
       {children}
     </Primitive.Portal>
   );

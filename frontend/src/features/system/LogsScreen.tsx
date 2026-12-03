@@ -15,6 +15,7 @@ import { notifyOk } from "../../components/ui/Toaster";
 import { downloadText } from "../../lib/download";
 import { DESKTOP_QUERY, useMediaQuery } from "../../lib/media";
 import { cn } from "../../lib/cn";
+import { t } from "../../i18n";
 import {
   DEFAULT_LOG_LINES, DEFAULT_LOG_SOURCE, LOGS_EXPLAINER, LOGS_REDACTION_NOTE, LOG_SOURCES, MAX_LOG_LINES, MIN_LOG_LINES,
   autoRefreshNote, beforeLoadMessage, downloadNote, emptyMessage, filterLines, highlightParts, logSource, logSourceLabel,
@@ -76,7 +77,7 @@ export function useLogs() {
   function download() {
     // What the pane is showing, not everything that was loaded — the footer says so.
     downloadText(`${source}.log`, shown.join("\n"));
-    notifyOk(`${source}.log downloaded · ${shown.length} lines`);
+    notifyOk(t("{file} downloaded · {n} lines", { file: `${source}.log`, n: shown.length }));
   }
 
   return {
@@ -97,7 +98,7 @@ export function LogPane({ logs, phone = false }: { logs: LogsState; phone?: bool
   const { loaded, shown, all, filter, source } = logs;
   const centred = "grid h-full place-items-center px-6 text-center font-sans text-caption leading-relaxed text-t3";
   return (
-    <section aria-label="Log output" className="mt-3 max-h-[52vh] min-h-40 overflow-auto rounded-xl border border-line bg-glass px-2 py-1.5">
+    <section aria-label={t("Log output")} className="mt-3 max-h-[52vh] min-h-40 overflow-auto rounded-xl border border-line bg-glass px-2 py-1.5">
       {!loaded ? (
         <p className={centred}>{beforeLoadMessage(logs.count)}</p>
       ) : logs.isEmpty ? (
@@ -108,7 +109,7 @@ export function LogPane({ logs, phone = false }: { logs: LogsState; phone?: bool
         </pre>
       )}
       {loaded && shown.length === 0 && all.length > 0 ? (
-        <p className={centred}>No loaded line contains “{filter.trim()}”.</p>
+        <p className={centred}>{t("No loaded line contains “{query}”.", { query: filter.trim() })}</p>
       ) : null}
     </section>
   );
@@ -121,7 +122,7 @@ export function LogFooter({ logs }: { logs: LogsState }) {
     <>
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-t3">
         <span>{showingLabel(logs.shown.length, logs.all.length, logs.filter)}</span>
-        <span>source <span className="font-semibold text-t2">{logSourceLabel(logs.source)}</span> · <span className="font-mono">{origin}</span></span>
+        <span>{t("source")} <span className="font-semibold text-t2">{logSourceLabel(logs.source)}</span> · <span className="font-mono">{origin}</span></span>
         <span>{downloadNote(logs.shown.length, logs.all.length)}</span>
       </div>
       {note ? <p className="mt-1 text-caption text-t3">{note}</p> : null}
@@ -134,10 +135,10 @@ export function LogFooter({ logs }: { logs: LogsState }) {
 export function LogsSheet({ logs, open, onOpenChange }: { logs: LogsState; open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent title="Source & filter" initialFocus="overlay">
+      <SheetContent title={t("Source & filter")} initialFocus="overlay">
         <div className="flex flex-col gap-3">
           <fieldset className="flex flex-col gap-1">
-            <legend className="mb-1 text-xs font-semibold text-t2">Log source</legend>
+            <legend className="mb-1 text-xs font-semibold text-t2">{t("Log source")}</legend>
             {LOG_SOURCES.map((entry) => (
               <label
                 key={entry.value}
@@ -151,32 +152,32 @@ export function LogsSheet({ logs, open, onOpenChange }: { logs: LogsState; open:
                   <input type="radio" name="phone-log-source" value={entry.value} checked={logs.source === entry.value} onChange={() => logs.setSource(entry.value)} className="sr-only" />
                   {entry.label}
                 </span>
-                <span className="truncate font-mono text-caption text-t3">{entry.emptyByConfig ? "empty by configuration" : entry.origin}</span>
+                <span className="truncate font-mono text-caption text-t3">{entry.emptyByConfig ? t("empty by configuration") : entry.origin}</span>
               </label>
             ))}
           </fieldset>
-          <p className="text-caption leading-relaxed text-t3">xray is not configured to write either file. Its output is in xray output.</p>
+          <p className="text-caption leading-relaxed text-t3">{t("xray is not configured to write either file. Its output is in xray output.")}</p>
           <div className="flex items-end gap-3">
             <label className="flex flex-1 flex-col gap-1 text-xs font-semibold text-t2">
-              Lines
+              {t("Lines")}
               <Input type="number" inputMode="numeric" min={MIN_LOG_LINES} max={MAX_LOG_LINES} value={logs.lines} onChange={(event) => logs.setLines(event.target.value)} />
             </label>
             <span className="flex items-center gap-2 pb-2.5 text-xs font-semibold text-t2">
-              <Toggle label="Auto-refresh" checked={logs.autoRefresh} onCheckedChange={logs.setAutoRefresh} />
-              every 5 s
+              <Toggle label={t("Auto-refresh")} checked={logs.autoRefresh} onCheckedChange={logs.setAutoRefresh} />
+              {t("every 5 s")}
             </span>
           </div>
           <label className="flex flex-col gap-1 text-xs font-semibold text-t2">
-            Filter
-            <Input type="search" placeholder="filter…" value={logs.filter} onChange={(event) => logs.setFilter(event.target.value)} />
+            {t("Filter")}
+            <Input type="search" placeholder={t("filter…")} value={logs.filter} onChange={(event) => logs.setFilter(event.target.value)} />
           </label>
-          <p className="-mt-1 text-caption text-t3">applied to the lines already loaded · not sent to the gateway</p>
+          <p className="-mt-1 text-caption text-t3">{t("applied to the lines already loaded · not sent to the gateway")}</p>
           <div className="flex gap-2">
-            <Button className="flex-1" disabled={!logs.filter} onClick={() => logs.setFilter("")}>Clear filter</Button>
-            <Button className="flex-1" disabled={logs.shown.length === 0} onClick={logs.download}>Download shown</Button>
+            <Button className="flex-1" disabled={!logs.filter} onClick={() => logs.setFilter("")}>{t("Clear filter")}</Button>
+            <Button className="flex-1" disabled={logs.shown.length === 0} onClick={logs.download}>{t("Download shown")}</Button>
           </div>
           <div className="glass sticky bottom-0 -mx-1 flex bg-solid p-2">
-            <Button variant="primary" className="flex-1" onClick={() => { logs.load(); onOpenChange(false); }}>Load</Button>
+            <Button variant="primary" className="flex-1" onClick={() => { logs.load(); onOpenChange(false); }}>{t("Load")}</Button>
           </div>
         </div>
       </SheetContent>
@@ -187,21 +188,21 @@ export function LogsSheet({ logs, open, onOpenChange }: { logs: LogsState; open:
 function LogsPhone({ logs }: { logs: LogsState }) {
   const [sheet, setSheet] = useState(false);
   return (
-    <GlassCard aria-label="Logs">
+    <GlassCard aria-label={t("Logs")}>
       <div className="flex flex-wrap items-center gap-1.5">
         <Chip plain>{logSourceLabel(logs.source)}</Chip>
-        <Chip plain>{logs.count} lines</Chip>
+        <Chip plain>{t("{n} lines", { n: logs.count })}</Chip>
         {logs.filter.trim() ? <Chip plain>{logs.filter.trim()}</Chip> : null}
-        <Button size="icon" variant="ghost" className="ml-auto" title="Source, lines, filter" aria-label="Source, lines, filter" onClick={() => setSheet(true)}>⋯</Button>
+        <Button size="icon" variant="ghost" className="ml-auto" title={t("Source, lines, filter")} aria-label={t("Source, lines, filter")} onClick={() => setSheet(true)}>⋯</Button>
       </div>
       <div className="mt-2 flex items-center gap-2">
-        <Button variant="primary" className="flex-1" onClick={logs.load}>{logs.query.isFetching ? "Loading…" : "Load"}</Button>
-        <Button className="flex-1" disabled={logs.shown.length === 0} onClick={logs.download}>Download</Button>
-        {logs.autoRefresh ? <Chip tone="ok">5 s</Chip> : null}
+        <Button variant="primary" className="flex-1" onClick={logs.load}>{logs.query.isFetching ? t("Loading…") : t("Load")}</Button>
+        <Button className="flex-1" disabled={logs.shown.length === 0} onClick={logs.download}>{t("Download")}</Button>
+        {logs.autoRefresh ? <Chip tone="ok">{t("5 s")}</Chip> : null}
       </div>
       {logs.query.isError ? (
         <div className="mt-3">
-          <ErrorState message={`Could not read the log. ${logs.query.error.message}`} onRetry={() => void logs.query.refetch()} />
+          <ErrorState message={t("Could not read the log. {error}", { error: logs.query.error.message })} onRetry={() => void logs.query.refetch()} />
         </div>
       ) : null}
       <LogPane logs={logs} phone />
@@ -217,43 +218,43 @@ export function Logs() {
   const logs = useLogs();
   if (!desktop) return <LogsPhone logs={logs} />;
   return (
-    <GlassCard aria-label="Logs">
+    <GlassCard aria-label={t("Logs")}>
       <CardHeader
-        title="Logs"
-        detail={<Chip plain>on demand · nothing here is a write</Chip>}
-        aside={<Chip tone={logs.autoRefresh ? "ok" : "neutral"}>{logs.autoRefresh ? "auto-refresh · every 5 s" : "paused"}</Chip>}
+        title={t("Logs")}
+        detail={<Chip plain>{t("on demand · nothing here is a write")}</Chip>}
+        aside={<Chip tone={logs.autoRefresh ? "ok" : "neutral"}>{logs.autoRefresh ? t("auto-refresh · every 5 s") : t("paused")}</Chip>}
       />
       <div className="flex flex-wrap items-end gap-2.5">
         <SegmentedField
-          legend="Log source"
+          legend={t("Log source")}
           options={LOG_SOURCES.map((entry) => ({ value: entry.value, label: entry.label }))}
           value={logs.source}
           onValueChange={logs.setSource}
         />
         <label className="flex flex-col gap-1 text-xs font-semibold text-t2">
-          lines
+          {t("lines")}
           <Input
             type="number" inputMode="numeric" min={MIN_LOG_LINES} max={MAX_LOG_LINES} className="w-24"
             value={logs.lines} onChange={(event) => logs.setLines(event.target.value)}
           />
         </label>
         <span className="pb-2 text-caption text-t3">1–1000</span>
-        <Button variant="primary" onClick={logs.load}>{logs.query.isFetching && !logs.autoRefresh ? "Loading…" : "Load"}</Button>
+        <Button variant="primary" onClick={logs.load}>{logs.query.isFetching && !logs.autoRefresh ? t("Loading…") : t("Load")}</Button>
         <label className="flex min-w-40 flex-1 flex-col gap-1 text-xs font-semibold text-t2">
-          filter
-          <Input type="search" placeholder="filter…" value={logs.filter} onChange={(event) => logs.setFilter(event.target.value)} />
+          {t("filter")}
+          <Input type="search" placeholder={t("filter…")} value={logs.filter} onChange={(event) => logs.setFilter(event.target.value)} />
         </label>
         <span className="flex items-center gap-2 pb-2 text-xs font-semibold text-t2">
-          <Toggle label="Auto-refresh" checked={logs.autoRefresh} onCheckedChange={logs.setAutoRefresh} />
-          Auto-refresh
+          <Toggle label={t("Auto-refresh")} checked={logs.autoRefresh} onCheckedChange={logs.setAutoRefresh} />
+          {t("Auto-refresh")}
         </span>
-        <Button className="mb-0" disabled={logs.shown.length === 0} onClick={logs.download}>Download</Button>
+        <Button className="mb-0" disabled={logs.shown.length === 0} onClick={logs.download}>{t("Download")}</Button>
       </div>
       <p className="mt-2 text-caption leading-relaxed text-t3">{autoRefreshNote()}</p>
       <p className="mt-3 rounded-xl border border-line bg-glass px-3 py-2 text-caption leading-relaxed text-t2">{LOGS_EXPLAINER}</p>
       {logs.query.isError ? (
         <div className="mt-3">
-          <ErrorState message={`Could not read the log. ${logs.query.error.message}`} onRetry={() => void logs.query.refetch()} />
+          <ErrorState message={t("Could not read the log. {error}", { error: logs.query.error.message })} onRetry={() => void logs.query.refetch()} />
         </div>
       ) : null}
       <LogPane logs={logs} />

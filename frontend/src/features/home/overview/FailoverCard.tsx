@@ -7,6 +7,7 @@ import { cardFallback, staleNotice, type CardQuery } from "../../../components/d
 import { FailoverListView } from "../../tunnel/FailoverScreen";
 import { failoverRows } from "../../tunnel/failoverList";
 import { UpstreamHealthCard } from "./UpstreamHealthCard";
+import { t } from "../../../i18n";
 
 export interface FailoverCardProps {
   status: Status | undefined;
@@ -24,15 +25,15 @@ export function FailoverCard({ status, statusError, failover, nodes, health, sub
     return <UpstreamHealthCard status={status} statusError={statusError} nodes={nodes} health={health} className={className} />;
   }
   const queries = [failover, nodes, health];
-  const header = <CardHeader title="Failover list" aside={<Link to="/tunnel/health" className="text-caption font-semibold text-t2 underline">edit</Link>} />;
-  const fallback = cardFallback(queries, "The failover list did not load", "h-44");
+  const header = <CardHeader title={t("Failover list")} aside={<Link to="/tunnel/health" className="text-caption font-semibold text-t2 underline">{t("edit")}</Link>} />;
+  const fallback = cardFallback(queries, t("The failover list did not load"), "h-44");
   const rows = failoverRows(failover.data, nodes.data ?? [], health.data ?? [], subs.data ?? [], status?.active_node_id ?? null, serverNow());
   return (
-    <GlassCard aria-label="Failover list" className={className}>
+    <GlassCard aria-label={t("Failover list")} className={className}>
       {header}
       {fallback ?? (
         <>
-          {staleNotice(queries, "The failover list did not refresh")}
+          {staleNotice(queries, t("The failover list did not refresh"))}
           <FailoverListView rows={rows} />
         </>
       )}

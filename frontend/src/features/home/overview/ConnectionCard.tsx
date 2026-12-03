@@ -11,6 +11,7 @@ import {
   activeFlag, activeNodeLabel, nodeHealthSlot, outboundRates, pathLabel, poolSize, probeFor, rateLines,
 } from "../derive";
 import { LiveChip } from "./LiveChip";
+import { t } from "../../../i18n";
 
 export interface ConnectionCardProps {
   status: Status | undefined;
@@ -24,11 +25,11 @@ export interface ConnectionCardProps {
 /** O8: devices → gateway → node → internet, from the network read, the status poll and the live traffic frame. */
 export function ConnectionCard({ status, statusError, network, nodes, className }: ConnectionCardProps) {
   const traffic = useTraffic();
-  const fallback = cardFallback([network], "Network status did not load", "h-48");
+  const fallback = cardFallback([network], t("Network status did not load"), "h-48");
   if (fallback || !network.data) {
     return (
-      <GlassCard aria-label="Connection path" aria-busy={!network.isError || undefined} className={className}>
-        <CardHeader title="Connection path" />
+      <GlassCard aria-label={t("Connection path")} aria-busy={!network.isError || undefined} className={className}>
+        <CardHeader title={t("Connection path")} />
         {fallback}
       </GlassCard>
     );
@@ -47,9 +48,9 @@ export function ConnectionCard({ status, statusError, network, nodes, className 
   // The rule Nodes uses: connected while the status poll answers and xray runs, with a node active.
   const since = activeId !== null && connectedState(status, statusError) === "connected" ? (status?.active_since ?? null) : null;
   return (
-    <GlassCard aria-label="Connection path" className={className}>
-      <CardHeader title="Connection path" aside={<LiveChip disabled={traffic.disabled} fresh={traffic.fresh} />} />
-      {staleNotice([network], "Network status did not refresh")}
+    <GlassCard aria-label={t("Connection path")} className={className}>
+      <CardHeader title={t("Connection path")} aside={<LiveChip disabled={traffic.disabled} fresh={traffic.fresh} />} />
+      {staleNotice([network], t("Network status did not refresh"))}
       <ConnectionPath
         label={pathLabel({ name: named.name, slot, rates, killSwitch: kill.label, dim })}
         clients={net.status.dhcp_clients}

@@ -2,9 +2,10 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { Status } from "../api/client";
 import { keys } from "../api/keys";
 import { confirm } from "../components/confirm";
+import { t } from "../i18n";
 
 /** Asked before a write that re-applies the tunnel would start an xray the operator stopped. */
-export const START_TUNNEL_CONFIRM = "This starts the tunnel again. Continue?";
+export const START_TUNNEL_CONFIRM = t("This starts the tunnel again. Continue?");
 
 /** The status as the cache holds it now — undefined when it never loaded or its last poll failed (not known). */
 export function knownStatus(client: QueryClient): Status | undefined {
@@ -28,5 +29,5 @@ export function startsStoppedTunnel(client: QueryClient): boolean {
  */
 export async function confirmTunnelStart(client: QueryClient): Promise<boolean> {
   if (!startsStoppedTunnel(client)) return true;
-  return confirm(START_TUNNEL_CONFIRM, { confirmLabel: "Continue", danger: false });
+  return confirm(START_TUNNEL_CONFIRM, { confirmLabel: t("Continue"), danger: false });
 }

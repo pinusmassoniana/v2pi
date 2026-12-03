@@ -24,10 +24,11 @@ import { addRule, moveRule, newRowKey, removeRule, toRoutingIn, updateRule, type
 import { StagedBanner } from "./StagedBanner";
 import { useRoutingActions } from "./useRoutingActions";
 import { useRoutingEditor } from "./useRoutingEditor";
+import { t } from "../../i18n";
 
 function RulesSkeleton() {
   return (
-    <GlassCard aria-label="Rules" aria-busy className="flex flex-col gap-2">
+    <GlassCard aria-label={t("Rules")} aria-busy className="flex flex-col gap-2">
       {[0, 1, 2, 3, 4].map((row) => <Skeleton key={row} className="h-10" />)}
     </GlassCard>
   );
@@ -67,7 +68,7 @@ export function Routing() {
       ...state,
       rows: [{ key: newRowKey(), id: null, type, value, action, enabled: true, label: "", dataset: "" as const }, ...state.rows],
     }));
-    notifyOk(`${type} ${value} → ${action} staged at the top, review and Save`);
+    notifyOk(t("{type} {value} → {action} staged at the top, review and Save", { type, value, action }));
   }, [edit]);
   const onDefaultAction = useCallback((defaultAction: RuleAction) => edit((state) => ({ ...state, defaultAction })), [edit]);
   const onDomainStrategy = useCallback((domainStrategy: DomainStrategy) => edit((state) => ({ ...state, domainStrategy })), [edit]);
@@ -85,8 +86,10 @@ export function Routing() {
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2 px-1">
         <div className="min-w-0 flex-1">
-          <h2 className="text-title font-bold text-t1">Ruleset</h2>
-          <p className="text-xs text-t3">{current ? `${count} rule${count === 1 ? "" : "s"} · ` : ""}checked top to bottom, first match wins</p>
+          <h2 className="text-title font-bold text-t1">{t("Ruleset")}</h2>
+          <p className="text-xs text-t3">
+            {current ? t("{n} {n|rule|rules} · checked top to bottom, first match wins", { n: count }) : t("checked top to bottom, first match wins")}
+          </p>
         </div>
         {current && desktop ? (
           <RoutingToolbar actions={actions} staged={editor.staged} connectionBusy={connectionBusy} onImportJson={() => setImporting(true)} />
@@ -102,7 +105,7 @@ export function Routing() {
         className="max-md:sticky max-md:top-28 max-md:z-20"
       >
         <Button size="sm" variant="primary" disabled={actions.saving || connectionBusy} onClick={() => void actions.save()}>
-          {actions.saving ? "Saving…" : "Apply staged"}
+          {actions.saving ? t("Saving…") : t("Apply staged")}
         </Button>
       </StagedBanner>
       {actions.saveError ? <p role="alert" className="glass whitespace-pre-wrap border-bad/40 p-3 text-sm text-bad">{actions.saveError}</p> : null}
@@ -110,23 +113,23 @@ export function Routing() {
         // The result line stays mounted (empty, taking no space) so Validate's first answer lands in a live region.
         <div className={actions.check ? "flex min-w-0 items-center gap-2 px-1" : "contents"}>
           <CheckLine result={actions.check} liveKey={liveKey} />
-          {actions.check ? <span className="shrink-0 text-caption text-t3">· Validate never saves</span> : null}
+          {actions.check ? <span className="shrink-0 text-caption text-t3">· {t("Validate never saves")}</span> : null}
         </div>
       ) : null}
-      {current ? staleNotice([routing], "Routing did not refresh") : null}
+      {current ? staleNotice([routing], t("Routing did not refresh")) : null}
       {current ? (
         <>
           <fieldset disabled={rulesLocked} className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
             {desktop ? (
-              <GlassCard aria-label="Rules" className="overflow-hidden p-0">
+              <GlassCard aria-label={t("Rules")} className="overflow-hidden p-0">
                 <RulesTable rows={current.rows} defaultAction={current.defaultAction} onAdd={onAdd} onUpdate={onUpdate} onMove={onMove} onRemove={onRemove} devices={devices.data?.reservations ?? []} />
               </GlassCard>
             ) : (
-              <section aria-label="Rules">
+              <section aria-label={t("Rules")}>
                 <RuleCards rows={current.rows} defaultAction={current.defaultAction} onOpen={setOpenKey} onUpdate={onUpdate} onAdd={onAddAndOpen} />
               </section>
             )}
-            <div className="grid items-start gap-3 md:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">
+            <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">
               <RoutingDefaults
                 defaultAction={current.defaultAction}
                 domainStrategy={current.domainStrategy}
@@ -144,10 +147,10 @@ export function Routing() {
             <div className="glass sticky bottom-24 z-20 flex items-center gap-2 bg-solid p-2.5">
               <div className="min-w-0 flex-1">
                 <CheckLine result={actions.check} liveKey={liveKey} />
-                {actions.check ? null : <p className="text-caption text-t3">Validate never saves</p>}
+                {actions.check ? null : <p className="text-caption text-t3">{t("Validate never saves")}</p>}
               </div>
-              <Button size="sm" disabled={actions.validating} onClick={() => void actions.validate()}>{actions.validating ? "Validating…" : "Validate"}</Button>
-              <Button size="sm" variant="primary" disabled={saveDisabled} onClick={() => void actions.save()}>{actions.saving ? "Saving…" : "Save"}</Button>
+              <Button size="sm" disabled={actions.validating} onClick={() => void actions.validate()}>{actions.validating ? t("Validating…") : t("Validate")}</Button>
+              <Button size="sm" variant="primary" disabled={saveDisabled} onClick={() => void actions.save()}>{actions.saving ? t("Saving…") : t("Save")}</Button>
             </div>
           ) : null}
           {!desktop && openIndex >= 0 ? (
@@ -166,7 +169,7 @@ export function Routing() {
           {importing ? <ImportJsonSheet current={current} onImport={actions.importRules} onClose={() => setImporting(false)} /> : null}
         </>
       ) : routing.isError ? (
-        <ErrorState message="Routing did not load" onRetry={() => void routing.refetch()} />
+        <ErrorState message={t("Routing did not load")} onRetry={() => void routing.refetch()} />
       ) : (
         <RulesSkeleton />
       )}

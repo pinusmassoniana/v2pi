@@ -2,6 +2,7 @@
 // reordered, how many render, and how a probe result reads. Unit-tested without rendering.
 import type { Node, NodeHealth, Subscription } from "../../api/client";
 import { SLOW_LATENCY_MS, type ActiveProbe } from "../../lib/nodeHealth";
+import { t } from "../../i18n";
 
 /** The manual nodes' group: nodes that belong to no subscription. */
 export const SERVERS = "servers";
@@ -61,7 +62,7 @@ export function groupChips(nodes: readonly Node[], subs: readonly Subscription[]
   for (const node of nodes) counts.set(groupOf(node), (counts.get(groupOf(node)) ?? 0) + 1);
   return [
     ...subs.map((s) => ({ key: s.id, label: s.name, count: counts.get(s.id) ?? 0 })),
-    { key: SERVERS, label: "Servers", count: counts.get(SERVERS) ?? 0 },
+    { key: SERVERS, label: t("Servers"), count: counts.get(SERVERS) ?? 0 },
   ];
 }
 
@@ -186,11 +187,11 @@ export function liveReading(probe: ActiveProbe): number | "failed" | null {
 }
 
 /** Node health failed its first load: without it every probe cell would read as never probed. */
-export const HEALTH_FAILED = "Node health did not load";
+export const HEALTH_FAILED = t("Node health did not load");
 
 /** N15: the delete confirmation, word for word. */
 export function deleteNodeMessage(node: Pick<Node, "name" | "address">): string {
-  return `Delete server "${node.name}" (${node.address})?`;
+  return t("Delete server \"{name}\" ({address})?", { name: node.name, address: node.address });
 }
 
 /** N11: the node list with one group's nodes put in `ids` order, every other node where it was. */

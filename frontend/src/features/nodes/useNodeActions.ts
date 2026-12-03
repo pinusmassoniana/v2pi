@@ -7,8 +7,9 @@ import { notifyError, notifyOk } from "../../components/ui/Toaster";
 import { useDisconnect } from "../../lib/disconnect";
 import { deleteNodeMessage, mergeHealth } from "./list";
 import { nodeMutationMessage } from "./nodeForm";
+import { t } from "../../i18n";
 
-export const OFFLINE_HINT = "Gateway unreachable";
+export const OFFLINE_HINT = t("Gateway unreachable");
 
 /**
  * N6: Connect / Disconnect one node. A connection write: disabled while any connection write runs (here, on Home or
@@ -23,8 +24,8 @@ export function useNodeConnection(node: Pick<Node, "id" | "name">, active: boole
   const connect = useMutation({
     mutationKey: CONNECTION_WRITE,
     mutationFn: () => apply(node.id),
-    onSuccess: () => notifyOk(`Connected to ${node.name}`),
-    onError: (error) => notifyError(error, "connect failed"),
+    onSuccess: () => notifyOk(t("Connected to {name}", { name: node.name })),
+    onError: (error) => notifyError(error, t("connect failed")),
   });
   const busy = connect.isPending || disconnect.busy;
   const reason = offline ? OFFLINE_HINT : connectionBusy && !busy ? CONNECTION_BUSY : null;
@@ -32,7 +33,7 @@ export function useNodeConnection(node: Pick<Node, "id" | "name">, active: boole
     busy,
     disabled: offline || connectionBusy,
     reason,
-    label: busy ? (active ? "Disconnecting…" : "Connecting…") : active ? "Disconnect" : "Connect",
+    label: busy ? (active ? t("Disconnecting…") : t("Connecting…")) : active ? t("Disconnect") : t("Connect"),
     toggle: () => (active ? void disconnect.disconnect(node.id, node.name) : connect.mutate()),
   };
 }
@@ -47,8 +48,8 @@ export function useNetworkConnect(node: Pick<Node, "id" | "name">) {
   const connect = useMutation({
     mutationKey: CONNECTION_WRITE,
     mutationFn: ({ net }: { net: number; netName: string }) => apply(node.id, net),
-    onSuccess: (_r, { netName }) => notifyOk(`${netName}: connected to ${node.name}`),
-    onError: (error) => notifyError(error, "connect failed"),
+    onSuccess: (_r, { netName }) => notifyOk(t("{network}: connected to {name}", { network: netName, name: node.name })),
+    onError: (error) => notifyError(error, t("connect failed")),
   });
   return {
     busy: connect.isPending || disconnect.busy,
@@ -64,7 +65,7 @@ export function useNodeTest(node: Pick<Node, "id" | "name">) {
   const mutation = useMutation({
     mutationFn: () => probe(node.id),
     onSuccess: (result) => queryClient.setQueryData<NodeHealth[]>(keys.nodeHealth, (old) => mergeHealth(old, result)),
-    onError: (error) => notifyError(error, `test of ${node.name} failed`),
+    onError: (error) => notifyError(error, t("test of {name} failed", { name: node.name })),
   });
   return { busy: mutation.isPending, run: () => mutation.mutate() };
 }
@@ -75,19 +76,19 @@ export function useNodeRemoval() {
   const detachWrite = useApiWrite("detachNodes");
   const remove = useMutation({
     mutationFn: (node: Pick<Node, "id" | "name">) => deleteWrite(node.id),
-    onSuccess: (_result, node) => notifyOk(`Deleted ${node.name}`),
-    onError: (error) => notifyError(null, nodeMutationMessage(error, "delete failed")),
+    onSuccess: (_result, node) => notifyOk(t("Deleted {name}", { name: node.name })),
+    onError: (error) => notifyError(null, nodeMutationMessage(error, t("delete failed"))),
   });
   const detach = useMutation({
     mutationFn: (node: Pick<Node, "id" | "name">) => detachWrite([node.id]),
-    onSuccess: (_result, node) => notifyOk(`Detached ${node.name} to Servers`),
-    onError: (error) => notifyError(error, "detach failed"),
+    onSuccess: (_result, node) => notifyOk(t("Detached {name} to Servers", { name: node.name })),
+    onError: (error) => notifyError(error, t("detach failed")),
   });
   return {
     busy: remove.isPending || detach.isPending,
     /** Resolves true once the node is deleted; false when the confirmation was declined or the delete failed. */
     async deleteNode(node: Pick<Node, "id" | "name" | "address">): Promise<boolean> {
-      if (!(await confirm(deleteNodeMessage(node), { confirmLabel: "Delete" }))) return false;
+      if (!(await confirm(deleteNodeMessage(node), { confirmLabel: t("Delete") }))) return false;
       try {
         await remove.mutateAsync(node);
         return true;

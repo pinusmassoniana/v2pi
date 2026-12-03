@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { cn } from "../../lib/cn";
 import { LATENCY_WIDTH, latencyGeometry } from "./latencyGeometry";
 import { useSvgId } from "./svgId";
+import { t } from "../../i18n";
 
 export interface LatencyChartProps {
   /** Successful probe latencies, oldest first (the backend keeps the last 20). */
@@ -19,7 +20,7 @@ export function LatencyChart({ values, failed, dim, height = 120 }: LatencyChart
   // Rebuilding the path strings is the expensive part of a render; skip it unless the actual
   // inputs changed (mirrors trafficGeometry.ts's useMemo — see TrafficChart.tsx).
   const g = useMemo(() => latencyGeometry(values, height), [values, height]);
-  if (!g) return <p className="grid place-items-center text-sm text-t3" style={{ height }}>no probe history yet</p>;
+  if (!g) return <p className="grid place-items-center text-sm text-t3" style={{ height }}>{t("no probe history yet")}</p>;
   const last = g.markers[g.markers.length - 1]!;
   const avg = Math.round(g.avg);
   return (
@@ -31,7 +32,9 @@ export function LatencyChart({ values, failed, dim, height = 120 }: LatencyChart
         <div className="relative min-w-0 flex-1">
           <svg
             role="img"
-            aria-label={`Latency of the last ${g.markers.length} probes, average ${avg} ms${failed ? "; the current probe failed" : ""}`}
+            aria-label={failed
+              ? t("Latency of the last {n} probes, average {avg} ms; the current probe failed", { n: g.markers.length, avg })
+              : t("Latency of the last {n} probes, average {avg} ms", { n: g.markers.length, avg })}
             viewBox={`0 0 ${LATENCY_WIDTH} ${height}`}
             preserveAspectRatio="none"
             className="block w-full overflow-visible"
@@ -58,10 +61,10 @@ export function LatencyChart({ values, failed, dim, height = 120 }: LatencyChart
         </div>
       </div>
       <p aria-hidden className="mt-2 flex flex-wrap gap-3.5 text-caption text-t2">
-        <span className="inline-flex items-center gap-1.5"><i className="h-0.5 w-3 rounded-full bg-g1" />latency</span>
-        <span className="inline-flex items-center gap-1.5"><i className="h-px w-3 bg-g1/50" />avg {avg} ms</span>
-        <span className="inline-flex items-center gap-1.5"><i className="size-2 rounded-full border-2 border-warn" />degraded</span>
-        <span className="text-bad">× probe failed</span>
+        <span className="inline-flex items-center gap-1.5"><i className="h-0.5 w-3 rounded-full bg-g1" />{t("latency")}</span>
+        <span className="inline-flex items-center gap-1.5"><i className="h-px w-3 bg-g1/50" />{t("avg {ms} ms", { ms: avg })}</span>
+        <span className="inline-flex items-center gap-1.5"><i className="size-2 rounded-full border-2 border-warn" />{t("degraded")}</span>
+        <span className="text-bad">× {t("probe failed")}</span>
       </p>
     </div>
   );

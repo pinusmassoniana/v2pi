@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { ErrorState, Skeleton } from "../ui/States";
+import { t } from "../../i18n";
 
 /** The parts of a query result a card needs to decide what to show. */
 export interface CardQuery {
@@ -27,5 +28,5 @@ export function cardFallback(queries: readonly CardQuery[], message: string, ske
 /** A read failed but the card still has its last good data: say so above it, politely, with Retry. */
 export function staleNotice(queries: readonly CardQuery[], message: string): ReactNode {
   if (!queries.some((query) => query.isError && query.data !== undefined)) return null;
-  return <ErrorState role="status" message={`${message}, showing the last data`} onRetry={() => retryFailed(queries)} />;
+  return <ErrorState role="status" message={t("{message}, showing the last data", { message })} onRetry={() => retryFailed(queries)} />;
 }

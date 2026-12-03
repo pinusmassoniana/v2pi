@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "../../lib/cn";
 import { Button } from "./Button";
+import { t } from "../../i18n";
 
 /** Loading placeholder. Never render the empty message while data is still loading. */
 export function Skeleton({ className }: { className?: string }) {
@@ -17,7 +18,7 @@ export function EmptyState({ title, children }: { title: string; children?: Reac
 }
 
 /** A failure with an optional Retry. `role="status"` for a polite note (e.g. a refresh failed but data is shown). */
-export function ErrorState({ message, onRetry, retryLabel = "Retry", role = "alert" }: {
+export function ErrorState({ message, onRetry, retryLabel = t("Retry"), role = "alert" }: {
   message: string; onRetry?: () => void; retryLabel?: string; role?: "alert" | "status";
 }) {
   return (
@@ -44,7 +45,7 @@ export function ReadError({ query, message, className }: { query: ReadQuery; mes
   return (
     <p role="alert" className={cn("flex flex-wrap items-center gap-2 text-xs text-bad", className)}>
       {message}
-      <Button size="sm" variant="ghost" onClick={() => void query.refetch()}>Retry</Button>
+      <Button size="sm" variant="ghost" onClick={() => void query.refetch()}>{t("Retry")}</Button>
     </p>
   );
 }

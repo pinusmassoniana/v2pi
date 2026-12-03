@@ -3,16 +3,18 @@
 import { z } from "zod";
 import { ApiError, errText, type Node, type NodeIn, type NodeUpdate, type NodeValidateIn } from "../../api/client";
 import { NO_PROFILE, profileFromValue, profileValue } from "../../lib/profiles";
+import { t } from "../../i18n";
 
 /** backend _MAX_FIELD / _MAX_HOST */
 export const MAX_FIELD = 512;
 export const MAX_HOST = 253;
 
 /** N13: any 409 on edit or delete means the node is active (Svelte's mapping). */
-export const ACTIVE_NODE_MESSAGE = "That node is active. Disconnect → Edit → Connect, then try again.";
-/** N12: the 409 of Add server. */
-export const IDENTITY_MESSAGE = "a node with this identity already exists";
-export const PORT_MESSAGE = "port must be 1–65535";
+export const ACTIVE_NODE_MESSAGE = t("That node is active. Disconnect → Edit → Connect, then try again.");
+/** N12: the 409 of Add server — the backend's detail, compared as sent; IDENTITY_MESSAGE is what is shown. */
+const IDENTITY_DETAIL = "a node with this identity already exists";
+export const IDENTITY_MESSAGE = t(IDENTITY_DETAIL);
+export const PORT_MESSAGE = t("port must be 1–65535");
 
 export type Transport = "vision" | "xhttp";
 export type Security = "reality" | "tls";
@@ -46,15 +48,15 @@ export function ssPasswordIssue(method: string, password: string): string | null
   try {
     bytes = atob(password.replace(/-/g, "+").replace(/_/g, "/")).length;
   } catch {
-    return `${method} needs a base64-encoded ${needed}-byte key`;
+    return t("{method} needs a base64-encoded {n}-byte key", { method, n: needed });
   }
-  return bytes === needed ? null : `${method} needs a ${needed}-byte key (${bytes} bytes decoded)`;
+  return bytes === needed ? null : t("{method} needs a {n}-byte key ({bytes} bytes decoded)", { method, n: needed, bytes });
 }
 
 export const PROTOCOL_NOTE: Record<Protocol, string> = {
   vless: "",
-  trojan: "xray marks Trojan deprecated in favour of VLESS + Reality; it still builds and connects.",
-  shadowsocks: "No TLS layer of its own. The cipher is the encryption. xray marks it deprecated in favour of VLESS.",
+  trojan: t("xray marks Trojan deprecated in favour of VLESS + Reality; it still builds and connects."),
+  shadowsocks: t("No TLS layer of its own. The cipher is the encryption. xray marks it deprecated in favour of VLESS."),
 };
 
 /** Every field is a string, as the inputs hold them; `tuning_profile_id` is the select's value (NO_PROFILE = the global default). */
@@ -81,33 +83,35 @@ export interface NodeFormValues {
   tuning_profile_id: string;
 }
 
+// `label` is already translated (t("name")), except tech names like SNI.
+const tooLong = (label: string, max: number) => t("{field} is at most {n} characters", { field: label, n: max });
 const required = (label: string, max: number) =>
-  z.string().trim().min(1, `${label} is required`).max(max, `${label} is at most ${max} characters`);
-const optional = (label: string, max: number) => z.string().max(max, `${label} is at most ${max} characters`);
+  z.string().trim().min(1, t("{field} is required", { field: label })).max(max, tooLong(label, max));
+const optional = (label: string, max: number) => z.string().max(max, tooLong(label, max));
 
 /**
  * N12 / N13: the backend's limits. Add and edit share them — Add shows no fingerprint or tuning profile, and sends
  * the fingerprint it was opened with ("chrome", or the cloned node's).
  */
 const nodeFormShape = z.object({
-  name: required("name", MAX_FIELD),
-  address: required("address", MAX_HOST),
+  name: required(t("name"), MAX_FIELD),
+  address: required(t("address"), MAX_HOST),
   port: z.string().trim().regex(/^\d{1,5}$/, PORT_MESSAGE).refine((port) => Number(port) >= 1 && Number(port) <= 65_535, PORT_MESSAGE),
   protocol: z.enum(["vless", "trojan", "shadowsocks"]),
   uuid: optional("uuid", MAX_FIELD),
-  password: optional("password", MAX_FIELD),
-  method: optional("method", 64),
+  password: optional(t("password"), MAX_FIELD),
+  method: optional(t("method"), 64),
   transport: z.enum(["vision", "xhttp"]),
   security: z.enum(["reality", "tls"]),
   sni: optional("SNI", MAX_HOST),
-  public_key: optional("public key", MAX_FIELD),
-  short_id: optional("short id", MAX_FIELD),
+  public_key: optional(t("public key"), MAX_FIELD),
+  short_id: optional(t("short id"), MAX_FIELD),
   alpn: optional("ALPN", MAX_FIELD),
-  path: optional("path", MAX_FIELD),
-  host: optional("host", MAX_HOST),
-  mode: optional("mode", 64),
-  note: optional("note", MAX_FIELD),
-  fingerprint: optional("fingerprint", 32),
+  path: optional(t("path"), MAX_FIELD),
+  host: optional(t("host"), MAX_HOST),
+  mode: optional(t("mode"), 64),
+  note: optional(t("note"), MAX_FIELD),
+  fingerprint: optional(t("fingerprint"), 32),
   tuning_profile_id: z.string(),
 }) satisfies z.ZodType<NodeFormValues, NodeFormValues>;
 
@@ -122,15 +126,15 @@ const nodeFormShape = z.object({
 export function makeNodeFormSchema(passwordStored = false) {
   return nodeFormShape.superRefine((values, ctx) => {
     if (values.protocol === "vless") {
-      if (!values.uuid.trim()) ctx.addIssue({ code: "custom", path: ["uuid"], message: "uuid is required" });
+      if (!values.uuid.trim()) ctx.addIssue({ code: "custom", path: ["uuid"], message: t("{field} is required", { field: "uuid" }) });
       return;
     }
     if (!values.password.trim() && !passwordStored) {
-      ctx.addIssue({ code: "custom", path: ["password"], message: "password is required" });
+      ctx.addIssue({ code: "custom", path: ["password"], message: t("{field} is required", { field: t("password") }) });
     }
     if (values.protocol !== "shadowsocks") return;
     if (!SS_METHODS.includes(values.method as typeof SS_METHODS[number])) {
-      ctx.addIssue({ code: "custom", path: ["method"], message: "choose a cipher" });
+      ctx.addIssue({ code: "custom", path: ["method"], message: t("choose a cipher") });
       return;
     }
     const issue = ssPasswordIssue(values.method, values.password.trim());
@@ -164,7 +168,7 @@ export function nodeToForm(node: Node): NodeFormValues {
 
 /** N14: Add prefilled from a node — its name + " copy" and every field except the tuning profile. */
 export function cloneToForm(node: Node): NodeFormValues {
-  return { ...nodeToForm(node), name: `${node.name} copy`, tuning_profile_id: NO_PROFILE };
+  return { ...nodeToForm(node), name: t("{name} copy", { name: node.name }), tuning_profile_id: NO_PROFILE };
 }
 
 /** The form's fields, trimmed, with no hiding applied — shared by the add and edit mappings below. */
@@ -247,7 +251,7 @@ export function formToValidate(values: NodeFormValues, withProfile: boolean): No
  * Told apart from the active-node 409 by the server's detail, so the form never offers a Disconnect that cannot help.
  */
 export function isIdentityConflict(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 409 && error.detail === IDENTITY_MESSAGE;
+  return error instanceof ApiError && error.status === 409 && error.detail === IDENTITY_DETAIL;
 }
 
 /** N13 / N15: an edit or delete that failed — a 409 is the active node, unless the server reports an identity clash. */
@@ -258,10 +262,10 @@ export function nodeMutationMessage(error: unknown, fallback: string): string {
 
 /** N12: an add that failed — a 409 is a node with the same identity. */
 export function addNodeMessage(error: unknown): string {
-  return error instanceof ApiError && error.status === 409 ? IDENTITY_MESSAGE : errText(error, "add failed");
+  return error instanceof ApiError && error.status === 409 ? IDENTITY_MESSAGE : errText(error, t("add failed"));
 }
 
 /** Validate's inline result. */
 export function validateMessage(result: { ok: boolean; error: string }): { ok: boolean; text: string } {
-  return result.ok ? { ok: true, text: "✓ config valid" } : { ok: false, text: `✗ ${result.error}` };
+  return result.ok ? { ok: true, text: `✓ ${t("config valid")}` } : { ok: false, text: `✗ ${result.error}` };
 }

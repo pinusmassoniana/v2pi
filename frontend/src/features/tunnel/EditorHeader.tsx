@@ -3,6 +3,7 @@ import type { TuningProfile } from "../../api/client";
 import { Button } from "../../components/ui/Button";
 import { ActiveBadge } from "./ProfileParts";
 import type { Editing } from "./useProfileEditor";
+import { t } from "../../i18n";
 
 export interface EditorHeaderProps {
   editing: Editing;
@@ -20,23 +21,23 @@ export function EditorHeader({ editing, profile, dirty, onNew, onBack }: EditorH
   return (
     <div className="flex flex-wrap items-center gap-2">
       {onBack ? (
-        <Button size="icon" variant="ghost" className="-ml-1.5" aria-label="Back to profiles" onClick={onBack}>
+        <Button size="icon" variant="ghost" className="-ml-1.5" aria-label={t("Back to profiles")} onClick={onBack}>
           <ChevronLeft size={18} aria-hidden />
         </Button>
       ) : null}
       <div className="min-w-0 flex-1 basis-52">
-        <h2 className="text-title font-bold text-t1">{existing ? `Editing profile · id ${editing}` : "New profile"}</h2>
+        <h2 className="text-title font-bold text-t1">{existing ? t("Editing profile · id {id}", { id: editing }) : t("New profile")}</h2>
         {existing && profile ? (
           <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-caption text-t3">
             <span className="font-semibold text-t2">{profile.name}</span>
             {profile.is_active ? <ActiveBadge /> : null}
-            <span>used by {profile.node_count} node{profile.node_count === 1 ? "" : "s"}</span>
+            <span>{t("used by {n} {n|node|nodes}", { n: profile.node_count })}</span>
           </p>
         ) : null}
       </div>
-      {dirty ? <span className="rounded-full bg-warn/12 px-2 py-0.5 text-caption font-semibold text-warn">● unsaved changes</span> : null}
+      {dirty ? <span className="rounded-full bg-warn/12 px-2 py-0.5 text-caption font-semibold text-warn">{t("● unsaved changes")}</span> : null}
       {existing ? (
-        <Button size="sm" onClick={onNew}><Plus size={14} aria-hidden />New</Button>
+        <Button size="sm" onClick={onNew}><Plus size={14} aria-hidden />{t("New")}</Button>
       ) : null}
     </div>
   );

@@ -68,13 +68,12 @@ describe("Network › Apply to host (W4)", () => {
     const { api$ } = await openNetwork({ status: { ...STATUS, active_node_id: null } });
     const success = vi.spyOn(toast, "success");
     await fill(field("DHCP range end"), "192.168.50.150");
-    await userEvent.click(within(region("LAN access & IPv6")).getByRole("switch", { name: "LAN access" }));
     await waitFor(() => expect(segmentApply()).toBeEnabled());
     await userEvent.click(segmentApply());
     await waitFor(() => expect(api$.putNetwork).toHaveBeenCalledTimes(1));
     expect(api$.putNetwork).toHaveBeenCalledWith({
       segment_iface: "eth0.2", segment_ip: "192.168.50.1", segment_ip6: "2001:db8:5a:2::/64", dhcp_start: "192.168.50.100", dhcp_end: "192.168.50.150",
-      dhcp_lease: "12h", client_dns: "192.168.50.1", client_dns6: "2606:4700:4700::1111", kill_switch_enabled: true, lan_access_enabled: false, ipv6_enabled: true,
+      dhcp_lease: "12h", client_dns: "192.168.50.1", client_dns6: "2606:4700:4700::1111", kill_switch_enabled: true, ipv6_enabled: true,
     });
     expect(screen.queryByRole("dialog", { name: "Confirm" })).toBeNull();
     await waitFor(() => expect(success).toHaveBeenCalledWith("saved · network + DHCP applied to host", { duration: 8000 }));
@@ -109,7 +108,7 @@ describe("Network › Apply to host (W4)", () => {
   it("asks before restarting the tunnel only when connected and the interface, the IP or IPv6 changed; Cancel sends nothing", async () => {
     const { api$ } = await openNetwork();
     const success = vi.spyOn(toast, "success");
-    await userEvent.click(within(region("LAN access & IPv6")).getByRole("switch", { name: "IPv6 (tunnel)" }));
+    await userEvent.click(within(region("IPv6")).getByRole("switch", { name: "IPv6 (tunnel)" }));
     await waitFor(() => expect(segmentApply()).toBeEnabled());
     await userEvent.click(segmentApply());
     const dialog = await screen.findByRole("dialog", { name: "Confirm" });

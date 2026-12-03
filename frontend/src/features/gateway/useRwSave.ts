@@ -9,6 +9,7 @@ import { NO_ANSWER } from "./networkForm";
 import { rwSavedMessage } from "./revocation";
 import { formToRwIn, provablyNarrows, rwToForm, type RwFormValues } from "./rwForm";
 import type { RwFormState } from "./useRwForm";
+import { t } from "../../i18n";
 
 interface SaveVariables {
   /** A node was active when Save was pressed: a widening save is rebuilt into the live config now. */
@@ -88,7 +89,7 @@ export function useRwSave(rw: Rw, state: RwFormState): RwSave {
         notifyWarn(NO_ANSWER);
         void invalidateRefused(queryClient);
       } else if (!(error instanceof ApiError && error.status === 422)) {
-        notifyError(error, "save failed");
+        notifyError(error, t("save failed"));
       }
     },
   });
@@ -96,7 +97,7 @@ export function useRwSave(rw: Rw, state: RwFormState): RwSave {
   async function save(): Promise<void> {
     setFormError(null);
     if (!(await form.trigger(undefined, { shouldFocus: true }))) {
-      setFormError("not saved, fix the highlighted fields first");
+      setFormError(t("not saved, fix the highlighted fields first"));
       return;
     }
     const values = form.getValues();

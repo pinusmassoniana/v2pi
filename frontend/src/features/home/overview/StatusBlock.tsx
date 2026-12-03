@@ -20,8 +20,10 @@ import { killSwitchState } from "../../../lib/network";
 import { SLOW_LATENCY_MS } from "../../../lib/nodeHealth";
 import {
   ROLLBACK_TARGET_CHANGED, activeFlag, activeNode, activeNodeLabel, hasConfigDrift, liveLatency, nodeEndpoint, poolSize, probeFor,
-  nodeLabel, rollbackStillValid, tunnelLabel, xrayLabel,
+  labelWords, nodeLabel, rollbackStillValid, tunnelLabel, xrayLabel,
 } from "../derive";
+import { withSlot } from "../slot";
+import { t } from "../../../i18n";
 
 export interface StatusBlockProps {
   status: Status | undefined;
@@ -42,13 +44,13 @@ export function StatusBlock({ status, statusError, network, nodes, className }: 
   const rollback = useMutation({
     mutationKey: CONNECTION_WRITE,
     mutationFn: (target: string) => rollbackWrite().then((result) => ({ ok: Boolean(result?.ok), target })),
-    onSuccess: ({ ok, target }) => notifyOk(ok ? `Rolled back to ${target}` : "Nothing to roll back"),
-    onError: (error) => notifyError(error, "roll back failed"),
+    onSuccess: ({ ok, target }) => notifyOk(ok ? t("Rolled back to {node}", { node: target }) : t("Nothing to roll back")),
+    onError: (error) => notifyError(error, t("roll back failed")),
   });
 
   if (!status) {
     return (
-      <GlassCard aria-label="Status" aria-busy className={className}>
+      <GlassCard aria-label={t("Status")} aria-busy className={className}>
         <Skeleton className="h-36" />
       </GlassCard>
     );
@@ -79,13 +81,13 @@ export function StatusBlock({ status, statusError, network, nodes, className }: 
   // A slow node reads amber here as on the connection path, with the word, not the colour alone.
   const slow = latency !== null && latency > SLOW_LATENCY_MS;
   const orb = online
-    ? { value: latency === null ? "—" : String(latency), caption: latency === null ? "ONLINE" : "ms", tone: slow ? "warn" as const : "ok" as const, note: slow ? "slow" : undefined }
+    ? { value: latency === null ? "—" : String(latency), caption: latency === null ? labelWords("ONLINE") : "ms", tone: slow ? "warn" as const : "ok" as const, note: slow ? t("slow") : undefined }
     : tunnel.label === "UNKNOWN"
-      ? { value: "—", caption: "UNKNOWN", tone: "neutral" as const }
-      : { value: "×", caption: "OFFLINE", tone: "bad" as const };
+      ? { value: "—", caption: labelWords("UNKNOWN"), tone: "neutral" as const }
+      : { value: "×", caption: labelWords("OFFLINE"), tone: "bad" as const };
 
   async function onRollback(target: string, targetId: number | null) {
-    if (!(await confirm(`Roll back the live config to ${target}?`, { confirmLabel: "Roll back" }))) return;
+    if (!(await confirm(t("Roll back the live config to {node}?", { node: target }), { confirmLabel: t("Roll back") }))) return;
     // Another connection write may have started while the dialog was open.
     if (isConnectionBusy(queryClient)) {
       notifyError(null, CONNECTION_BUSY);
@@ -100,38 +102,38 @@ export function StatusBlock({ status, statusError, network, nodes, className }: 
   }
 
   return (
-    <GlassCard aria-label="Status" data-stale={statusError || undefined} className={cn("transition-opacity duration-200", statusError && "opacity-60", className)}>
+    <GlassCard aria-label={t("Status")} data-stale={statusError || undefined} className={cn("transition-opacity duration-200", statusError && "opacity-60", className)}>
       <div className="flex items-center gap-4">
         <StatusOrb value={orb.value} caption={orb.caption} tone={orb.tone} note={orb.note} dim={online && liveStale} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2.5">
-            <Pill tone={tunnel.tone} dot>Tunnel {tunnel.label}</Pill>
-            <span className="text-caption text-t3">uptime <Uptime since={status.active_since} running={online} className="text-t1" /></span>
+            <Pill tone={tunnel.tone} dot>{t("Tunnel {state}", { state: labelWords(tunnel.label) })}</Pill>
+            <span className="text-caption text-t3">{withSlot(t("uptime {slot}"), <Uptime since={status.active_since} running={online} className="text-t1" />)}</span>
           </div>
           <p className="mt-1.5 truncate text-heading font-bold tracking-tight">
             {flag ? `${flag} ` : ""}{named.name}
           </p>
           {active ? <p className="truncate text-xs text-t2">{nodeEndpoint(active)}</p> : null}
           <div className="mt-2.5 flex flex-wrap gap-1.5">
-            <Chip tone={xray.tone}>xray <b>{xray.label}</b></Chip>
-            {hasConfigDrift(status) ? <Chip tone="bad" plain>stale config</Chip> : null}
-            <Chip tone={kill.tone}>kill-switch <b>{kill.label}</b></Chip>
-            <Chip plain>clients <b>{clients ?? "—"}{clients !== undefined && pool !== null ? ` / ${pool}` : ""}</b></Chip>
+            <Chip tone={xray.tone}>xray <b>{labelWords(xray.label)}</b></Chip>
+            {hasConfigDrift(status) ? <Chip tone="bad" plain>{t("stale config")}</Chip> : null}
+            <Chip tone={kill.tone}>kill-switch <b>{t(kill.label)}</b></Chip>
+            <Chip plain>{t("clients")} <b>{clients ?? "—"}{clients !== undefined && pool !== null ? ` / ${pool}` : ""}</b></Chip>
           </div>
         </div>
       </div>
       <div className="mt-3.5 grid grid-cols-2 gap-2 border-t border-line pt-3 md:flex">
         <Button variant="primary" className="col-span-2" onClick={() => openPalette("nodes")}>
-          Switch node <kbd aria-hidden className="hidden rounded-md bg-bg/20 px-1.5 text-2xs md:inline">⌘K</kbd>
+          {t("Switch node")} <kbd aria-hidden className="hidden rounded-md bg-bg/20 px-1.5 text-2xs md:inline">⌘K</kbd>
         </Button>
         {prevName !== null ? (
           <Button disabled={busy} onClick={() => void onRollback(prevName, prevId)}>
-            <span aria-hidden>↺</span> {rollback.isPending ? "Rolling back…" : `Roll back to ${prevName}`}
+            <span aria-hidden>↺</span> {rollback.isPending ? t("Rolling back…") : t("Roll back to {node}", { node: prevName })}
           </Button>
         ) : null}
         {status.active_node_id !== null ? (
           <Button variant="danger" className="md:ml-auto" disabled={busy} onClick={() => void disconnect.disconnect(status.active_node_id!, activeName)}>
-            {disconnect.busy ? "Disconnecting…" : "Disconnect"}
+            {disconnect.busy ? t("Disconnecting…") : t("Disconnect")}
           </Button>
         ) : null}
       </div>

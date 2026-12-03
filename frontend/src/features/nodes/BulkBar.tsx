@@ -11,6 +11,7 @@ import { cn } from "../../lib/cn";
 import { profileFromValue, profileName } from "../../lib/profiles";
 import { SERVERS, type GroupKey } from "./list";
 import { nodeMutationMessage } from "./nodeForm";
+import { t } from "../../i18n";
 
 
 /** The node a sequential bulk write stopped at, and why. */
@@ -50,7 +51,7 @@ function withoutActive(client: QueryClient, selected: readonly Node[]): BulkRun 
 
 /** "· 1 skipped: active" after a result, when the active node was left out. */
 function skippedNote(skipped: number): string {
-  return skipped > 0 ? ` · ${skipped} skipped: active` : "";
+  return skipped > 0 ? ` · ${t("{n} skipped: active", { n: skipped })}` : "";
 }
 
 function stopped(error: unknown, fallback: string): void {
@@ -63,7 +64,7 @@ function stopped(error: unknown, fallback: string): void {
  * appears together with its first text is not announced — so the first "1 selected" is read too.
  */
 export function SelectionAnnouncer({ count }: { count: number }) {
-  return <p aria-live="polite" data-selection-count={count} className="sr-only">{count > 0 ? `${count} selected` : ""}</p>;
+  return <p aria-live="polite" data-selection-count={count} className="sr-only">{count > 0 ? t("{n} selected", { n: count }) : ""}</p>;
 }
 
 export interface BulkBarProps {
@@ -90,20 +91,20 @@ export function BulkBar({ group, selected, onClear, className }: BulkBarProps) {
     mutationKey: BULK_KEY,
     mutationFn: ({ nodes, profileId }: BulkRun & { profileId: number | null; profileName: string }) =>
       eachInTurn(queryClient, "updateNode", nodes, (node) => api.updateNode(node.id, { tuning_profile_id: profileId })),
-    onSuccess: (count, { profileName, skipped }) => notifyOk(`Assigned ${profileName} to ${count} node(s)${skippedNote(skipped)}`),
-    onError: (error) => stopped(error, "assign failed"),
+    onSuccess: (count, { profileName, skipped }) => notifyOk(`${t("Assigned {profile} to {n} node(s)", { profile: profileName, n: count })}${skippedNote(skipped)}`),
+    onError: (error) => stopped(error, t("assign failed")),
   });
   const detach = useMutation({
     mutationKey: BULK_KEY,
     mutationFn: (nodes: readonly Node[]) => detachNodes(nodes.map((node) => node.id)).then(() => nodes.length),
-    onSuccess: (count) => notifyOk(`Detached ${count} node(s) to Servers`),
-    onError: (error) => notifyError(error, "detach failed"),
+    onSuccess: (count) => notifyOk(t("Detached {n} node(s) to Servers", { n: count })),
+    onError: (error) => notifyError(error, t("detach failed")),
   });
   const remove = useMutation({
     mutationKey: BULK_KEY,
     mutationFn: ({ nodes }: BulkRun) => eachInTurn(queryClient, "deleteNode", nodes, (node) => api.deleteNode(node.id)),
-    onSuccess: (count, { skipped }) => notifyOk(`Deleted ${count} server(s)${skippedNote(skipped)}`),
-    onError: (error) => stopped(error, "delete failed"),
+    onSuccess: (count, { skipped }) => notifyOk(`${t("Deleted {n} server(s)", { n: count })}${skippedNote(skipped)}`),
+    onError: (error) => stopped(error, t("delete failed")),
   });
 
   // The shared key, not these instances' own state: a bulk write keeps the bar locked even if it remounts mid-run.
@@ -118,33 +119,33 @@ export function BulkBar({ group, selected, onClear, className }: BulkBarProps) {
 
   async function onDelete() {
     const chosen = [...selected];
-    if (!(await confirm(`Delete ${withoutActive(queryClient, chosen).nodes.length} server(s)?`, { confirmLabel: "Delete" }))) return;
+    if (!(await confirm(t("Delete {n} server(s)?", { n: withoutActive(queryClient, chosen).nodes.length }), { confirmLabel: t("Delete") }))) return;
     if (queryClient.isMutating({ mutationKey: BULK_KEY }) > 0) return;   // another bulk write started meanwhile
     remove.mutate(withoutActive(queryClient, chosen), { onSuccess: onClear });   // the active node as it is now, after the question
   }
 
   return (
     <section
-      aria-label="Selection"
+      aria-label={t("Selection")}
       className={cn("glass sticky bottom-24 z-20 flex flex-wrap items-center gap-2 bg-solid p-2.5 md:bottom-4", className)}
     >
-      <p className="px-1 text-sm font-semibold text-t1">{count} selected</p>
+      <p className="px-1 text-sm font-semibold text-t1">{t("{n} selected", { n: count })}</p>
       <ProfileSelect
-        aria-label="Assign tuning profile"
+        aria-label={t("Assign tuning profile")}
         profiles={profiles.data}
-        placeholder="Assign profile…"
+        placeholder={t("Assign profile…")}
         value={PICK_PROFILE}
         disabled={busy}
         onChange={(event) => onAssign(event.target.value)}
         className="h-9"
       />
-      <ReadError query={profiles} message="Profiles did not load" />
+      <ReadError query={profiles} message={t("Profiles did not load")} />
       {group === SERVERS ? (
-        <Button size="sm" variant="danger" disabled={busy} onClick={() => void onDelete()}>{remove.isPending ? "Deleting…" : "Delete"}</Button>
+        <Button size="sm" variant="danger" disabled={busy} onClick={() => void onDelete()}>{remove.isPending ? t("Deleting…") : t("Delete")}</Button>
       ) : (
-        <Button size="sm" disabled={busy} onClick={() => detach.mutate(selected, { onSuccess: onClear })}>{detach.isPending ? "Detaching…" : "Detach to Servers"}</Button>
+        <Button size="sm" disabled={busy} onClick={() => detach.mutate(selected, { onSuccess: onClear })}>{detach.isPending ? t("Detaching…") : t("Detach to Servers")}</Button>
       )}
-      <Button size="sm" variant="ghost" disabled={busy} onClick={onClear} className="ml-auto">Clear</Button>
+      <Button size="sm" variant="ghost" disabled={busy} onClick={onClear} className="ml-auto">{t("Clear")}</Button>
     </section>
   );
 }

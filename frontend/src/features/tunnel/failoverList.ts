@@ -1,6 +1,7 @@
 // Tunnel › Failover list: the priority list as rows, joined with node, subscription and health data. Pure and unit-tested.
 import type { FailoverState, Node, NodeHealth, Subscription } from "../../api/client";
 import type { PillTone } from "../../components/ui/Pill";
+import { t } from "../../i18n";
 
 export interface FailoverRow {
   id: number;
@@ -16,14 +17,14 @@ export interface FailoverRow {
 
 /** Where a node came from: its subscription's name, or "manual" for a server added by hand. */
 export function nodeSource(node: Node, subs: readonly Subscription[]): string {
-  if (node.subscription_id === null) return "manual";
-  return subs.find((sub) => sub.id === node.subscription_id)?.name ?? "subscription";
+  if (node.subscription_id === null) return t("manual");
+  return subs.find((sub) => sub.id === node.subscription_id)?.name ?? t("subscription");
 }
 
 function stateOf(health: NodeHealth | undefined): { tone: PillTone; state: string } {
-  if (!health || health.last_real_ok === null) return { tone: "neutral", state: "not checked yet" };
-  if (health.last_real_ok) return { tone: "ok", state: health.last_real_ms !== null ? `up · ${health.last_real_ms} ms` : "up" };
-  return { tone: "bad", state: `down · ${health.fail_count} failed` };
+  if (!health || health.last_real_ok === null) return { tone: "neutral", state: t("not checked yet") };
+  if (health.last_real_ok) return { tone: "ok", state: health.last_real_ms !== null ? t("up · {ms} ms", { ms: health.last_real_ms }) : t("up") };
+  return { tone: "bad", state: t("down · {n} failed", { n: health.fail_count }) };
 }
 
 export function failoverRows(
@@ -47,8 +48,8 @@ export function failoverRows(
 /** "12 min" / "1 h 5 min" / "< 1 min". */
 export function fmtHealthy(seconds: number): string {
   const min = Math.floor(seconds / 60);
-  if (min < 1) return "< 1 min";
-  return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
+  if (min < 1) return t("< 1 min");
+  return min < 60 ? t("{m} min", { m: min }) : t("{h} h {m} min", { h: Math.floor(min / 60), m: min % 60 });
 }
 
 /** The order with one node moved by `delta` places (clamped). */

@@ -10,6 +10,7 @@ import { notifyError, notifyOk } from "../../components/ui/Toaster";
 import { GLOBAL_DEFAULT, profileFromValue, profileName, profileValue } from "../../lib/profiles";
 import { DISCONNECT_FIRST } from "./NodeRowActions";
 import { nodeMutationMessage } from "./nodeForm";
+import { t } from "../../i18n";
 
 /**
  * B4: which of a profile's knobs a node can actually use. The selector stays enabled for every
@@ -18,9 +19,9 @@ import { nodeMutationMessage } from "./nodeForm";
  * named instead of being silently ignored.
  */
 export const PROFILE_SCOPE: Record<string, string> = {
-  trojan: "XHTTP padding and xmux do not apply to a Trojan node; fragmentation, noise, mux, DoH and QUIC do.",
-  shadowsocks: "Only fragmentation, noise, DoH and QUIC apply to a Shadowsocks node. It has no TLS layer to "
-    + "fingerprint and xray's mux does not ride it.",
+  trojan: t("XHTTP padding and xmux do not apply to a Trojan node; fragmentation, noise, mux, DoH and QUIC do."),
+  shadowsocks: t("Only fragmentation, noise, DoH and QUIC apply to a Shadowsocks node. It has no TLS layer to "
+    + "fingerprint and xray's mux does not ride it."),
 };
 
 /**
@@ -38,10 +39,10 @@ export function ProfileRow({ node, active }: { node: Node; active: boolean }) {
   const change = useMutation({
     mutationFn: (profileId: number | null) => update(node.id, { tuning_profile_id: profileId }),
     onSuccess: (_result, profileId) => {
-      notifyOk(`Assigned ${profileName(profiles.data, profileId)} to ${node.name}`);
+      notifyOk(t("Assigned {profile} to {node}", { profile: profileName(profiles.data, profileId), node: node.name }));
       setEditing(false);
     },
-    onError: (error) => notifyError(null, nodeMutationMessage(error, "profile change failed")),
+    onError: (error) => notifyError(null, nodeMutationMessage(error, t("profile change failed"))),
   });
 
   const current = node.tuning_profile_id;
@@ -60,12 +61,12 @@ export function ProfileRow({ node, active }: { node: Node; active: boolean }) {
   }
 
   return (
-    <section aria-label="Tuning profile" className="glass flex flex-wrap items-center gap-2.5 p-3.5">
+    <section aria-label={t("Tuning profile")} className="glass flex flex-wrap items-center gap-2.5 p-3.5">
       <div className="min-w-0 flex-1">
-        <h3 className="text-2xs font-semibold uppercase tracking-[.07em] text-t3">Tuning profile</h3>
+        <h3 className="text-2xs font-semibold uppercase tracking-[.07em] text-t3">{t("Tuning profile")}</h3>
         {editing ? (
           <ProfileSelect
-            aria-label="Tuning profile"
+            aria-label={t("Tuning profile")}
             autoFocus
             profiles={profiles.data}
             value={value}
@@ -81,12 +82,12 @@ export function ProfileRow({ node, active }: { node: Node; active: boolean }) {
         ) : (
           <p className="mt-0.5 truncate text-body font-semibold text-t1">{label}</p>
         )}
-        {editing ? <ReadError query={profiles} message="Profiles did not load. Only the global default can be picked" className="mt-1" /> : null}
+        {editing ? <ReadError query={profiles} message={t("Profiles did not load. Only the global default can be picked")} className="mt-1" /> : null}
       </div>
       <div className="flex flex-col items-end">
         <div className="flex gap-1.5">
-          <Button size="sm" disabled={change.isPending || (active && !editing)} onClick={toggle}>{editing ? "Cancel" : "Change"}</Button>
-          {editing ? <Button size="sm" variant="primary" disabled={locked} onClick={save}>{change.isPending ? "Saving…" : "Save"}</Button> : null}
+          <Button size="sm" disabled={change.isPending || (active && !editing)} onClick={toggle}>{editing ? t("Cancel") : t("Change")}</Button>
+          {editing ? <Button size="sm" variant="primary" disabled={locked} onClick={save}>{change.isPending ? t("Saving…") : t("Save")}</Button> : null}
         </div>
         {active ? <span className="mt-0.5 text-caption text-t3">{DISCONNECT_FIRST}</span> : null}
       </div>

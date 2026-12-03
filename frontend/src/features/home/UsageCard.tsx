@@ -7,6 +7,7 @@ import { GlassCard } from "../../components/ui/GlassCard";
 import { cn } from "../../lib/cn";
 import { compactBytes } from "../../lib/format";
 import { CAP_NOTE, USAGE_NOTE, capFraction, capText, capTone, usageDays, usageRows } from "./usage";
+import { t } from "../../i18n";
 
 const TONE_BAR: Record<string, string> = { ok: "bg-ok/70", warn: "bg-warn", bad: "bg-bad" };
 const TONE_TEXT: Record<string, string> = { ok: "text-t1", warn: "text-warn", bad: "text-bad" };
@@ -24,13 +25,13 @@ export function UsageCard({ className }: { className?: string }) {
   const days = data ? usageDays(data) : [];
   const peak = Math.max(1, ...days.map((day) => day.bytes));
   return (
-    <GlassCard aria-label="Usage" className={className}>
+    <GlassCard aria-label={t("Usage")} className={className}>
       <CardHeader
-        title="Usage"
-        detail={data ? `${data.retention_days} days kept` : "tunnelled traffic"}
-        aside={tone ? <Chip tone={tone === "ok" ? "ok" : tone === "warn" ? "warn" : "bad"}>{Math.round((fraction ?? 0) * 100)}% of cap</Chip> : null}
+        title={t("Usage")}
+        detail={data ? t("{n} {n|day|days} kept", { n: data.retention_days }) : t("tunnelled traffic")}
+        aside={tone ? <Chip tone={tone === "ok" ? "ok" : tone === "warn" ? "warn" : "bad"}>{t("{pct}% of cap", { pct: Math.round((fraction ?? 0) * 100) })}</Chip> : null}
       />
-      {cardFallback([usage as CardQuery], "usage did not load", "h-32") ?? (
+      {cardFallback([usage as CardQuery], t("usage did not load"), "h-32") ?? (
         <>
           <dl className="grid grid-cols-2 gap-2 md:grid-cols-4">
             {usageRows(data!).map((row) => (
@@ -46,7 +47,7 @@ export function UsageCard({ className }: { className?: string }) {
           {fraction !== null ? (
             <div
               role="meter"
-              aria-label="Monthly cap"
+              aria-label={t("Monthly cap")}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(fraction * 100)}
@@ -58,7 +59,7 @@ export function UsageCard({ className }: { className?: string }) {
           <p className="mt-1.5 text-xs text-t2">{capText(data!)}</p>
 
           {days.length ? (
-            <ul aria-label="Daily traffic" className="mt-3 flex h-16 items-end gap-0.5">
+            <ul aria-label={t("Daily traffic")} className="mt-3 flex h-16 items-end gap-0.5">
               {days.map((day) => (
                 <li
                   key={day.day}

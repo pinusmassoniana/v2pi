@@ -2,15 +2,16 @@
 // from the API, presets, and the words of its confirmations and results. Pure and unit-tested.
 import { z } from "zod";
 import type { NoiseSpec, ProfileIn, ProfilePreset, TuningProfile } from "../../api/client";
+import { t } from "../../i18n";
 
 export const FINGERPRINTS = ["chrome", "firefox", "safari", "ios", "android", "edge", "random", "randomized", "randomizednoalpn", ""] as const;
 export type Fingerprint = (typeof FINGERPRINTS)[number];
-export const NO_MIMICRY = "(no mimicry, not recommended)";
+export const NO_MIMICRY = t("(no mimicry, not recommended)");
 export const NOISE_TYPES = ["rand", "str", "base64", "hex"] as const;
 export type NoiseType = (typeof NOISE_TYPES)[number];
 export const QUIC_MODES = ["allow", "drop", "proxy"] as const;
 export type QuicMode = (typeof QUIC_MODES)[number];
-export const QUIC_LABELS: Readonly<Record<QuicMode, string>> = { allow: "allow", drop: "drop (block)", proxy: "proxy" };
+export const QUIC_LABELS: Readonly<Record<QuicMode, string>> = { allow: t("allow"), drop: t("drop (block)"), proxy: t("proxy") };
 export const XUDP_MODES = ["", "reject", "allow", "skip"] as const;
 export type XudpMode = (typeof XUDP_MODES)[number];
 
@@ -24,11 +25,11 @@ const MAX_KNOB = 64;
 const MAX_NOISE_PACKET = 256;
 
 export const HEADER_HINT =
-  "Evasion profiles. Assign one per node from its Edit on the Nodes tab. The profile governing the live tunnel right now is marked ● active.";
-export const DISCARD_PROFILE_CONFIRM = "Discard unsaved profile changes?";
-export const NO_ACTIVE_NODE = "No active node";
+  t("Evasion profiles. Assign one per node from its Edit on the Nodes tab. The profile governing the live tunnel right now is marked ● active.");
+export const DISCARD_PROFILE_CONFIRM = t("Discard unsaved profile changes?");
+export const NO_ACTIVE_NODE = t("No active node");
 /** Said when another node became active while the Apply-to-active question was open, so nothing was sent. */
-export const ACTIVE_NODE_CHANGED = "the active node changed, ask again";
+export const ACTIVE_NODE_CHANGED = t("the active node changed, ask again");
 
 export interface NoiseRow {
   type: NoiseType;
@@ -79,7 +80,7 @@ export interface ProfileIssue {
   message: string;
 }
 
-const tooLong = (label: string, max: number) => `${label} is at most ${max} characters`;
+const tooLong = (label: string, max: number) => t("{label} is at most {max} characters", { label, max });
 
 /**
  * Everything validate_profile and ProfileIn would refuse, one issue per field, in form order. Fragmentation is checked
@@ -88,34 +89,34 @@ const tooLong = (label: string, max: number) => `${label} is at most ${max} char
 export function profileIssues(form: ProfileFormValues): ProfileIssue[] {
   const issues: ProfileIssue[] = [];
   const add = (path: (string | number)[], message: string) => issues.push({ path, message });
-  if (!form.name.trim()) add(["name"], "name is required");
-  else if (form.name.length > MAX_NAME) add(["name"], tooLong("name", MAX_NAME));
+  if (!form.name.trim()) add(["name"], t("name is required"));
+  else if (form.name.length > MAX_NAME) add(["name"], tooLong(t("name"), MAX_NAME));
   if (form.frag_enabled) {
     if (form.frag_packets.length > MAX_KNOB || !(form.frag_packets === "tlshello" || inRange(form.frag_packets, 1, 65535))) {
-      add(["frag_packets"], "packets: tlshello, N or A-B within 1..65535");
+      add(["frag_packets"], t("packets: tlshello, N or A-B within 1..65535"));
     }
-    if (form.frag_length.length > MAX_KNOB || !inRange(form.frag_length, 1, 65535)) add(["frag_length"], "length: N or A-B within 1..65535");
-    if (form.frag_interval.length > MAX_KNOB || !inRange(form.frag_interval, 0, 60000)) add(["frag_interval"], "interval: N or A-B within 0..60000 ms");
+    if (form.frag_length.length > MAX_KNOB || !inRange(form.frag_length, 1, 65535)) add(["frag_length"], t("length: N or A-B within 1..65535"));
+    if (form.frag_interval.length > MAX_KNOB || !inRange(form.frag_interval, 0, 60000)) add(["frag_interval"], t("interval: N or A-B within 0..60000 ms"));
   }
-  if (form.noises.length > MAX_NOISES) add(["noises"], `at most ${MAX_NOISES} noise rows`);
+  if (form.noises.length > MAX_NOISES) add(["noises"], t("at most {max} noise rows", { max: MAX_NOISES }));
   form.noises.forEach((noise, index) => {
-    if (noise.packet.length > MAX_NOISE_PACKET) add(["noises", index, "packet"], tooLong("packet", MAX_NOISE_PACKET));
-    else if (noise.type === "rand" && noise.packet !== "" && !inRange(noise.packet, 1, 65535)) add(["noises", index, "packet"], "packet: N or A-B within 1..65535");
-    if (noise.delay.length > MAX_KNOB || (noise.delay !== "" && !inRange(noise.delay, 0, 60000))) add(["noises", index, "delay"], "delay: N or A-B within 0..60000 ms");
+    if (noise.packet.length > MAX_NOISE_PACKET) add(["noises", index, "packet"], tooLong(t("packet"), MAX_NOISE_PACKET));
+    else if (noise.type === "rand" && noise.packet !== "" && !inRange(noise.packet, 1, 65535)) add(["noises", index, "packet"], t("packet: N or A-B within 1..65535"));
+    if (noise.delay.length > MAX_KNOB || (noise.delay !== "" && !inRange(noise.delay, 0, 60000))) add(["noises", index, "delay"], t("delay: N or A-B within 0..60000 ms"));
   });
-  if (form.mux_concurrency !== "" && !inRange(form.mux_concurrency, 1, 1024, false)) add(["mux_concurrency"], "concurrency: a number within 1..1024");
+  if (form.mux_concurrency !== "" && !inRange(form.mux_concurrency, 1, 1024, false)) add(["mux_concurrency"], t("concurrency: a number within 1..1024"));
   const knobs: [keyof ProfileFormValues, string, number][] = [
-    ["xhttp_padding", "padding", 1_000_000], ["xmux_max_concurrency", "max concurrency", 65535], ["xmux_max_connections", "max connections", 65535],
+    ["xhttp_padding", t("padding"), 1_000_000], ["xmux_max_concurrency", t("max concurrency"), 65535], ["xmux_max_connections", t("max connections"), 65535],
   ];
   for (const [field, label, max] of knobs) {
     const value = form[field] as string;
-    if (value !== "" && (value.length > MAX_KNOB || !inRange(value, 0, max))) add([field], `${label}: N or A-B within 0..${max.toLocaleString("en-US")}`);
+    if (value !== "" && (value.length > MAX_KNOB || !inRange(value, 0, max))) add([field], t("{label}: N or A-B within 0..{max}", { label, max: max.toLocaleString("en-US") }));
   }
   if (form.alpn.length > MAX_ALPN) add(["alpn"], tooLong("ALPN", MAX_ALPN));
-  if (form.tls_min.length > MAX_TLS_VERSION) add(["tls_min"], tooLong("min version", MAX_TLS_VERSION));
-  if (form.tls_max.length > MAX_TLS_VERSION) add(["tls_max"], tooLong("max version", MAX_TLS_VERSION));
+  if (form.tls_min.length > MAX_TLS_VERSION) add(["tls_min"], tooLong(t("min version"), MAX_TLS_VERSION));
+  if (form.tls_max.length > MAX_TLS_VERSION) add(["tls_max"], tooLong(t("max version"), MAX_TLS_VERSION));
   if (form.doh_url.length > MAX_URL) add(["doh_url"], tooLong("DoH URL", MAX_URL));
-  else if (form.doh_url !== "" && !/^https:\/\/[^/?#\s]+/.test(form.doh_url)) add(["doh_url"], "DoH URL must be https:// with a host, or blank");
+  else if (form.doh_url !== "" && !/^https:\/\/[^/?#\s]+/.test(form.doh_url)) add(["doh_url"], t("DoH URL must be https:// with a host, or blank"));
   return issues;
 }
 
@@ -211,23 +212,24 @@ export function stagePreset(form: ProfileFormValues, preset: ProfilePreset): Pro
 
 /** T2 Delete's confirmation, word for word. */
 export function deleteProfileMessage(profile: Pick<TuningProfile, "name" | "node_count">): string {
-  const fallback = profile.node_count > 0 ? `\n${profile.node_count} node(s) using it fall back to the default.` : "";
-  return `Delete profile "${profile.name}"?${fallback}`;
+  return profile.node_count > 0
+    ? t('Delete profile "{name}"?\n{n} node(s) using it fall back to the default.', { name: profile.name, n: profile.node_count })
+    : t('Delete profile "{name}"?', { name: profile.name });
 }
 
 /** The question before ⚡ Apply to active. */
 export function applyActiveConfirmMessage(profileName: string, nodeName: string): string {
-  return `Apply ${profileName} to ${nodeName} and re-apply the tunnel now? Devices may drop briefly.`;
+  return t("Apply {profile} to {node} and re-apply the tunnel now? Devices may drop briefly.", { profile: profileName, node: nodeName });
 }
 
 /** T5: what a save says — the live tunnel re-applied, or just saved. */
 export function profileSavedMessage(saved: Pick<TuningProfile, "is_active">): string {
-  return saved.is_active ? "saved & applied to the live tunnel" : "saved";
+  return saved.is_active ? t("saved & applied to the live tunnel") : t("saved");
 }
 
 /** T4: said once a preset is in the editor. */
 export function presetStagedMessage(name: string): string {
-  return `preset "${name}" staged into the editor, Create/Save to apply`;
+  return t('preset "{name}" staged into the editor, Create/Save to apply', { name });
 }
 
 /** The collapsible editor sections, in contract order ("profile" — name and fingerprint — never collapses). */
@@ -246,12 +248,12 @@ export function sectionStates(form: ProfileFormValues): Record<ProfileSection, S
   const xhttp = form.xhttp_padding !== "" || form.xmux_max_concurrency !== "" || form.xmux_max_connections !== "";
   const tls = form.alpn !== "" || form.tls_min !== "" || form.tls_max !== "";
   return {
-    fragmentation: { open: form.frag_enabled, summary: form.frag_enabled ? "on" : "off" },
-    noise: { open: form.noise_enabled, summary: form.noise_enabled ? `on · ${form.noises.length} row(s)` : "off" },
-    mux: { open: form.mux_enabled, summary: form.mux_enabled ? "on" : "off" },
-    xhttp: { open: xhttp, summary: xhttp ? "custom" : "defaults" },
-    tls: { open: tls, summary: tls ? "custom" : "defaults" },
-    dns: { open: form.doh_enabled || form.quic !== "allow", summary: `DoH ${form.doh_enabled ? "on" : "off"} · QUIC ${form.quic}` },
+    fragmentation: { open: form.frag_enabled, summary: form.frag_enabled ? t("on") : t("off") },
+    noise: { open: form.noise_enabled, summary: form.noise_enabled ? t("on · {n} row(s)", { n: form.noises.length }) : t("off") },
+    mux: { open: form.mux_enabled, summary: form.mux_enabled ? t("on") : t("off") },
+    xhttp: { open: xhttp, summary: xhttp ? t("custom") : t("defaults") },
+    tls: { open: tls, summary: tls ? t("custom") : t("defaults") },
+    dns: { open: form.doh_enabled || form.quic !== "allow", summary: form.doh_enabled ? t("DoH on · QUIC {quic}", { quic: form.quic }) : t("DoH off · QUIC {quic}", { quic: form.quic }) },
   };
 }
 

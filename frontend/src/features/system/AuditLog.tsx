@@ -8,6 +8,7 @@ import { Button } from "../../components/ui/Button";
 import { GlassCard } from "../../components/ui/GlassCard";
 import { ErrorState } from "../../components/ui/States";
 import { cn } from "../../lib/cn";
+import { t } from "../../i18n";
 import {
   AUDIT_DESCRIPTION, AUDIT_EMPTY, AUDIT_FOOTER, AUDIT_LOADING, AUDIT_NOT_LOADED, actorKind, auditKey, auditTime,
   maskedAuditPath, statusTone,
@@ -17,7 +18,7 @@ const STATUS_TONE: Record<string, string> = { neutral: "text-t2", warn: "text-wa
 // The brand violet is already a token (--g2 = rgb(124,92,255), the mockup's accent), and it already carries this
 // exact "not a plain neutral" meaning elsewhere (RoutingCard's "proxy", EventFeed's "info") — never a new literal.
 const ACTOR_TONE: Record<string, string> = { user: "text-g2", token: "text-t2", anon: "text-t3" };
-const AUDIT_413_NOTE = "the 413 was refused by the body limit before the session was even checked, and still recorded";
+const AUDIT_413_NOTE = t("the 413 was refused by the body limit before the session was even checked, and still recorded");
 
 /** One path, masked while it carries a live remote-access credential. The full value enters the DOM only on Reveal. */
 export function AuditPath({ path, revealed, onToggle }: { path: string; revealed: boolean; onToggle: () => void }) {
@@ -27,16 +28,16 @@ export function AuditPath({ path, revealed, onToggle }: { path: string; revealed
     <span className="flex min-w-0 items-center gap-2">
       <span className="min-w-0 truncate font-mono text-caption text-t2">
         {revealed ? masked.full : masked.masked}
-        {revealed ? null : <span className="sr-only"> uuid hidden</span>}
+        {revealed ? null : <span className="sr-only"> {t("uuid hidden")}</span>}
       </span>
       <button
         type="button"
         aria-pressed={revealed}
-        aria-label={`Reveal uuid in ${masked.masked}`}
+        aria-label={t("Reveal uuid in {path}", { path: masked.masked })}
         onClick={onToggle}
         className="shrink-0 text-caption font-semibold text-t3 underline hover:text-t1 focus-visible:outline-2 focus-visible:outline-g2"
       >
-        {revealed ? "Hide" : "Reveal"}
+        {revealed ? t("Hide") : t("Reveal")}
       </button>
     </span>
   );
@@ -85,20 +86,20 @@ export function AuditCard({ phone = false }: { phone?: boolean }) {
   useEffect(() => () => setRevealed(null), []);
   const rows = audit.data ?? [];
   return (
-    <GlassCard aria-label="Audit log">
+    <GlassCard aria-label={t("Audit log")}>
       <CardHeader
-        title="Audit log"
+        title={t("Audit log")}
         detail={phone ? undefined : AUDIT_DESCRIPTION}
         aside={
           <>
-            <Chip plain>{shown ? "last 100" : "not loaded"}</Chip>
+            <Chip plain>{shown ? t("last 100") : t("not loaded")}</Chip>
             <Button size="sm" onClick={() => { setShown(true); if (shown) void audit.refetch(); }}>
-              {shown ? "Retry" : "Show"}
+              {shown ? t("Retry") : t("Show")}
             </Button>
           </>
         }
       />
-      {phone ? <p className="mb-2 text-caption leading-relaxed text-t3">{AUDIT_DESCRIPTION} Newest first.</p> : null}
+      {phone ? <p className="mb-2 text-caption leading-relaxed text-t3">{AUDIT_DESCRIPTION} {t("Newest first.")}</p> : null}
       {/*
        * Mounted empty on every render, before Show is ever pressed — exactly as ResultLine mounts its own
        * role="status" empty before an editor's first result. A live region a screen reader first sees already
@@ -114,7 +115,7 @@ export function AuditCard({ phone = false }: { phone?: boolean }) {
       ) : audit.isPending ? null : rows.length === 0 ? (
         <p className="text-caption text-t3">{AUDIT_EMPTY}</p>
       ) : (
-        <ul aria-label="Audit entries" className={cn(phone && "flex flex-col gap-1.5")}>
+        <ul aria-label={t("Audit entries")} className={cn(phone && "flex flex-col gap-1.5")}>
           {rows.map((row, index) => {
             const key = auditKey(row, index);
             return (

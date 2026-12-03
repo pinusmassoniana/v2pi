@@ -2,11 +2,12 @@ import { Link } from "@tanstack/react-router";
 import { cn } from "../../lib/cn";
 import type { GroupChip, GroupKey } from "./list";
 import { toSearch, type ListState } from "./search";
+import { t } from "../../i18n";
 
 /** N1: one chip per subscription, then Servers, each with its node count; picking one keeps the search and sort. */
 export function GroupChips({ chips, group, list }: { chips: readonly GroupChip[]; group: GroupKey; list: ListState }) {
   return (
-    <nav aria-label="Node groups" className="-mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1 py-0.5 md:flex-wrap md:overflow-visible">
+    <nav aria-label={t("Node groups")} className="-mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1 py-0.5 md:flex-wrap md:overflow-visible">
       {chips.map((chip) => {
         const on = chip.key === group;
         return (

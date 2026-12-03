@@ -293,7 +293,7 @@ wheels = [
 
 [[package]]
 name = "pi-gw-panel"
-version = "3.3.11.1"
+version = "3.4"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },

@@ -1,6 +1,7 @@
 // System › Access, the audit list: what a row reads as, and which paths carry a live credential. Pure and unit-tested.
 import type { AuditEntry } from "../../api/client";
 import type { Tone } from "../../components/data/types";
+import { t } from "../../i18n";
 
 /**
  * A remote-access client's path, matched BY ROUTE SHAPE — never by guessing whether a segment looks like a uuid. The
@@ -52,10 +53,10 @@ export function auditKey(row: AuditEntry, index: number): string {
 }
 
 /** The card's own description. The route's docstring says "successful mutations" and is wrong — every attempt is recorded. */
-export const AUDIT_DESCRIPTION = "Every change attempted through the panel or the API: who, what, and how it ended.";
-export const AUDIT_FOOTER = "Newest first, up to 100 rows. Press Show again to refresh.";
-export const AUDIT_EMPTY = "No recorded changes yet.";
-export const AUDIT_LOADING = "Loading audit log…";
-export const AUDIT_NOT_LOADED = "Press Show to load the log.";
+export const AUDIT_DESCRIPTION = t("Every change attempted through the panel or the API: who, what, and how it ended.");
+export const AUDIT_FOOTER = t("Newest first, up to 100 rows. Press Show again to refresh.");
+export const AUDIT_EMPTY = t("No recorded changes yet.");
+export const AUDIT_LOADING = t("Loading audit log…");
+export const AUDIT_NOT_LOADED = t("Press Show to load the log.");
 /** How many rows one read asks for; the gateway clamps `limit` to 1…2000 and the table holds at most 2000. */
 export const AUDIT_LIMIT = 100;

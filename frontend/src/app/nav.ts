@@ -1,3 +1,5 @@
+import { t } from "../i18n";
+
 export type AppPath =
   | "/" | "/traffic"
   | "/nodes" | "/nodes/subscriptions"
@@ -11,18 +13,18 @@ export interface Tab { label: string; to: AppPath }
 export interface Section { id: SectionId; label: string; tabs: [Tab, ...Tab[]] }
 
 export const SECTIONS: readonly Section[] = [
-  { id: "home", label: "Home", tabs: [{ label: "Overview", to: "/" }, { label: "Traffic", to: "/traffic" }] },
-  { id: "nodes", label: "Nodes", tabs: [{ label: "Servers", to: "/nodes" }, { label: "Subscriptions", to: "/nodes/subscriptions" }] },
+  { id: "home", label: t("Home"), tabs: [{ label: t("Overview"), to: "/" }, { label: t("Traffic"), to: "/traffic" }] },
+  { id: "nodes", label: t("Nodes"), tabs: [{ label: t("Servers"), to: "/nodes" }, { label: t("Subscriptions"), to: "/nodes/subscriptions" }] },
   {
-    id: "tunnel", label: "Tunnel",
-    tabs: [{ label: "Routing", to: "/tunnel/routing" }, { label: "Anti-DPI", to: "/tunnel/anti-dpi" }, { label: "Health & failover", to: "/tunnel/health" }],
+    id: "tunnel", label: t("Tunnel"),
+    tabs: [{ label: t("Routing"), to: "/tunnel/routing" }, { label: t("Anti-DPI"), to: "/tunnel/anti-dpi" }, { label: t("Health & failover"), to: "/tunnel/health" }],
   },
-  { id: "gateway", label: "Gateway", tabs: [{ label: "Networks", to: "/gateway/networks" }, { label: "Remote access", to: "/gateway/remote-access" }] },
+  { id: "gateway", label: t("Gateway"), tabs: [{ label: t("Networks"), to: "/gateway/networks" }, { label: t("Remote access"), to: "/gateway/remote-access" }] },
   {
-    id: "system", label: "System",
+    id: "system", label: t("System"),
     tabs: [
-      { label: "Backups", to: "/system/backups" }, { label: "Access", to: "/system/access" },
-      { label: "Logs", to: "/system/logs" }, { label: "Panel", to: "/system/panel" },
+      { label: t("Backups"), to: "/system/backups" }, { label: t("Access"), to: "/system/access" },
+      { label: t("Logs"), to: "/system/logs" }, { label: t("Panel"), to: "/system/panel" },
     ],
   },
 ];
@@ -59,10 +61,10 @@ export function sectionForPath(pathname: string): Section {
 }
 
 export function titleForPath(pathname: string): string {
-  if (isNodeDetail(pathname)) return "Node";
-  if (NETWORK_DETAIL.test(pathname)) return "Network";
+  if (isNodeDetail(pathname)) return t("Node");
+  if (NETWORK_DETAIL.test(pathname)) return t("Network");
   for (const section of SECTIONS) {
     for (const tab of section.tabs) if (tab.to === pathname) return tab.label;
   }
-  return "Overview";
+  return t("Overview");
 }

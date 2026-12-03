@@ -1,5 +1,6 @@
 import { Component, type ReactNode } from "react";
 import { ErrorState } from "../../components/ui/States";
+import { t } from "../../i18n";
 
 interface Props { resetKey: string; children: ReactNode }
 interface State { error: Error | null; key: string }
@@ -20,8 +21,8 @@ export class ErrorBoundary extends Component<Props, State> {
     if (this.state.error) {
       return (
         <ErrorState
-          message="This screen crashed. The rest of the panel still works."
-          retryLabel="Reload"
+          message={t("This screen crashed. The rest of the panel still works.")}
+          retryLabel={t("Reload")}
           onRetry={() => this.setState({ error: null })}
         />
       );

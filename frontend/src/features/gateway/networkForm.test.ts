@@ -29,14 +29,15 @@ describe("network form values", () => {
     expect(networkToForm(withSegment({ ip6: "AUTO" }))).toMatchObject({ ip6Mode: "auto" });
   });
 
-  it("Apply sends all eleven keys, trimmed, with segment_ip6 from the mode", () => {
+  it("Apply sends all ten keys — never LAN access, which the matrix owns, trimmed, with segment_ip6 from the mode", () => {
     const patch = formToNetworkPatch({ ...FORM, iface: " eth0.3 ", dhcpEnd: "192.168.50.150 ", ip6Static: " 2001:db8:5a:3::/64 ", killSwitch: false });
     expect(patch).toEqual({
       segment_iface: "eth0.3", segment_ip: "192.168.50.1", segment_ip6: "2001:db8:5a:3::/64", dhcp_start: "192.168.50.100", dhcp_end: "192.168.50.150",
-      dhcp_lease: "12h", client_dns: "192.168.50.1", client_dns6: "2606:4700:4700::1111", kill_switch_enabled: false, lan_access_enabled: true,
+      dhcp_lease: "12h", client_dns: "192.168.50.1", client_dns6: "2606:4700:4700::1111", kill_switch_enabled: false,
       ipv6_enabled: true,
     });
-    expect(Object.keys(patch)).toHaveLength(11);
+    expect(Object.keys(patch)).toHaveLength(10);
+    expect(patch).not.toHaveProperty("lan_access_enabled");
     expect(formToNetworkPatch({ ...FORM, ip6Mode: "auto" }).segment_ip6).toBe("auto");
     expect(formToNetworkPatch({ ...FORM, ip6Mode: "ula" }).segment_ip6).toBe("");
     // a mode round-trips through the gateway's own reading of it

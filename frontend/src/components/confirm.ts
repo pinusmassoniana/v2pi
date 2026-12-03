@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { t } from "../i18n";
 
 export interface ConfirmRequest {
   message: string;
@@ -16,14 +17,14 @@ export function confirm(message: string, options: { confirmLabel?: string; dange
   // A newer request replaces an open one: settle the old promise so its awaiter never hangs.
   current?.resolve(false);
   return new Promise<boolean>((resolve) => {
-    current = { message, confirmLabel: options.confirmLabel ?? "Confirm", danger: options.danger ?? true, resolve };
+    current = { message, confirmLabel: options.confirmLabel ?? t("Confirm"), danger: options.danger ?? true, resolve };
     emit();
   });
 }
 
 /** Close a sheet or dialog, asking first when it holds unsaved edits. */
 export async function closeGuarded(dirty: boolean, close: () => void): Promise<void> {
-  if (!dirty || (await confirm("Discard unsaved changes?", { confirmLabel: "Discard" }))) close();
+  if (!dirty || (await confirm(t("Discard unsaved changes?"), { confirmLabel: t("Discard") }))) close();
 }
 
 export function settleConfirm(ok: boolean): void {

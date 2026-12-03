@@ -11,6 +11,7 @@ import {
   RULE_TYPES, VALUE_PLACEHOLDERS,
   ruleTokens, validateRuleRow, type RuleAction, type RuleDataset, type RuleRow, type RuleType,
 } from "./rules";
+import { t } from "../../i18n";
 
 const ACTION_OPTIONS = RULE_ACTIONS.map((action) => ({ value: action, className: ACTION_CHECKED[action] }));
 
@@ -40,12 +41,12 @@ export function RuleSheet({ row, index, count, disabled = false, onUpdate, onMov
   return (
     <Sheet open onOpenChange={(open) => { if (!open) onClose(); }}>
       {/* Focus the sheet, not its first field: that is the first Type radio, which is usually not the rule's type. */}
-      <SheetContent title={`Rule ${n} of ${count}`} initialFocus="overlay" className="max-md:max-h-[92dvh]">
+      <SheetContent title={t("Rule {n} of {count}", { n, count })} initialFocus="overlay" className="max-md:max-h-[92dvh]">
         <div className="flex flex-col gap-3.5">
           {/* The page's own lock does not reach a sheet: it is portalled out of the page's fieldset. */}
           <fieldset disabled={disabled} className="m-0 flex min-w-0 flex-col gap-3.5 border-0 p-0">
             <SegmentedField
-              legend="Type"
+              legend={t("Type")}
               name={`rule-${row.key}-type`}
               options={RULE_TYPES}
               value={row.type}
@@ -53,7 +54,7 @@ export function RuleSheet({ row, index, count, disabled = false, onUpdate, onMov
             />
             {isGeo(row.type) ? (
               <SegmentedField
-                legend="Geo data"
+                legend={t("Geo data")}
                 name={`rule-${row.key}-dataset`}
                 options={RULE_DATASETS.map((dataset) => ({ value: dataset, label: DATASET_LABELS[dataset] }))}
                 value={row.dataset}
@@ -61,8 +62,8 @@ export function RuleSheet({ row, index, count, disabled = false, onUpdate, onMov
               />
             ) : null}
             <TextField
-              label="Value"
-              hint={row.value.trim() ? undefined : "required"}
+              label={t("Value")}
+              hint={row.value.trim() ? undefined : t("required")}
               error={row.value.trim() ? (problem ?? undefined) : undefined}
               value={row.value}
               placeholder={VALUE_PLACEHOLDERS[row.type]}
@@ -74,7 +75,7 @@ export function RuleSheet({ row, index, count, disabled = false, onUpdate, onMov
             />
             {row.type === "device" ? <p className="-mt-1.5 text-caption text-t3">{DEVICE_ORDER_NOTE}</p> : null}
             {isGeo(row.type) ? (
-              <div role="group" aria-label="Geo suggestions" className="-mt-1.5 flex flex-wrap gap-1.5">
+              <div role="group" aria-label={t("Geo suggestions")} className="-mt-1.5 flex flex-wrap gap-1.5">
                 {(row.dataset === "ru" ? GEO_TOKENS_RU : GEO_TOKENS).map((token) => {
                   const on = tokens.includes(token);
                   return (
@@ -95,21 +96,21 @@ export function RuleSheet({ row, index, count, disabled = false, onUpdate, onMov
               </div>
             ) : null}
             <SegmentedField
-              legend="Action"
+              legend={t("Action")}
               name={`rule-${row.key}-action`}
               options={ACTION_OPTIONS}
               value={row.action}
               onValueChange={(action) => onUpdate(row.key, { action: action as RuleAction })}
             />
-            <TextField label="Label" value={row.label} placeholder="label" maxLength={MAX_RULE_FIELD} onChange={(event) => onUpdate(row.key, { label: event.target.value })} />
+            <TextField label={t("Label")} value={row.label} placeholder={t("label")} maxLength={MAX_RULE_FIELD} onChange={(event) => onUpdate(row.key, { label: event.target.value })} />
             <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-glass px-3 py-2">
-              <p className="text-sm font-semibold text-t1">Enabled</p>
-              <Toggle label="Enabled" checked={row.enabled} onCheckedChange={(enabled) => onUpdate(row.key, { enabled })} />
+              <p className="text-sm font-semibold text-t1">{t("Enabled")}</p>
+              <Toggle label={t("Enabled")} checked={row.enabled} onCheckedChange={(enabled) => onUpdate(row.key, { enabled })} />
             </div>
           </fieldset>
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" disabled={disabled || index === 0} onClick={() => onMove(row.key, -1)}><ArrowUp size={14} aria-hidden />Move up</Button>
-            <Button size="sm" disabled={disabled || index === count - 1} onClick={() => onMove(row.key, 1)}><ArrowDown size={14} aria-hidden />Move down</Button>
+            <Button size="sm" disabled={disabled || index === 0} onClick={() => onMove(row.key, -1)}><ArrowUp size={14} aria-hidden />{t("Move up")}</Button>
+            <Button size="sm" disabled={disabled || index === count - 1} onClick={() => onMove(row.key, 1)}><ArrowDown size={14} aria-hidden />{t("Move down")}</Button>
             <Button
               size="sm"
               variant="danger"
@@ -119,9 +120,9 @@ export function RuleSheet({ row, index, count, disabled = false, onUpdate, onMov
                 onClose();
               }}
             >
-              <Trash2 size={14} aria-hidden />Delete
+              <Trash2 size={14} aria-hidden />{t("Delete")}
             </Button>
-            <Button size="sm" variant="primary" className="ml-auto" onClick={onClose}>Done</Button>
+            <Button size="sm" variant="primary" className="ml-auto" onClick={onClose}>{t("Done")}</Button>
           </div>
         </div>
       </SheetContent>

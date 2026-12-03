@@ -21,11 +21,12 @@ import { KillSwitchToggle, LanIpv6Fields, SegmentFields } from "./NetworkFields"
 import { poolIssue, type NetworkField } from "./networkForm";
 import { useNetworkApply, type NetworkApply } from "./useNetworkApply";
 import { useNetworkForm, type NetworkFormState } from "./useNetworkForm";
+import { t } from "../../i18n";
 
-export const GATEWAY_CHANGED = "Changed on the gateway since you started editing. Discard to load it";
+export const GATEWAY_CHANGED = t("Changed on the gateway since you started editing. Discard to load it");
 
 function UnsavedChip({ dirty }: { dirty: boolean }) {
-  return dirty ? <span className="text-caption font-semibold text-warn">● unsaved changes</span> : null;
+  return dirty ? <span className="text-caption font-semibold text-warn">{t("● unsaved changes")}</span> : null;
 }
 
 /** Apply is possible: something changed, nothing is invalid, the pool fits, and no connection write runs. */
@@ -39,7 +40,7 @@ function useCanApply(state: NetworkFormState, apply: NetworkApply): boolean {
 export function ApplyButton({ apply, enabled }: { apply: NetworkApply; enabled: boolean }) {
   return (
     <Button size="sm" variant="primary" disabled={!enabled} onClick={() => void apply.apply()}>
-      {apply.applying ? "Applying…" : "Apply to host"}
+      {apply.applying ? t("Applying…") : t("Apply to host")}
     </Button>
   );
 }
@@ -55,15 +56,15 @@ export function ApplyStatus({ state, apply }: { state: NetworkFormState; apply: 
     <div role="status" className="flex min-w-0 flex-1 items-center gap-2 text-caption">
       {apply.applying ? (
         <>
-          <span role="progressbar" aria-label="Applying to host" className="relative h-1 min-w-16 flex-1 overflow-hidden rounded-full bg-glass-2">
+          <span role="progressbar" aria-label={t("Applying to host")} className="relative h-1 min-w-16 flex-1 overflow-hidden rounded-full bg-glass-2">
             <span className="absolute inset-y-0 w-1/3 animate-pulse rounded-full bg-brand" />
           </span>
           {apply.startedAt !== null ? <span className="font-mono text-t2"><Elapsed since={apply.startedAt} format="clock" /></span> : null}
         </>
       ) : pool ? (
         <>
-          <b className="font-semibold text-bad">✕ DHCP pool invalid</b>
-          <span className="text-t3">fix it to apply</span>
+          <b className="font-semibold text-bad">{t("✕ DHCP pool invalid")}</b>
+          <span className="text-t3">{t("fix it to apply")}</span>
         </>
       ) : apply.formError ? (
         <span className="whitespace-pre-wrap text-bad">{apply.formError}</span>
@@ -106,31 +107,31 @@ function NetworkDesktop({ network, state, apply, canApply, dns, devices, locked 
   const killSwitch = useWatch({ control: form.control, name: "killSwitch" });
   return (
     <>
-      <div className="grid items-start gap-3 md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+      <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
         <div className="flex min-w-0 flex-col gap-3">
-          <GlassCard aria-label="Gateway Segment" className="flex flex-col gap-3">
-            <CardHeader title="Gateway Segment" detail={<Chip>nftables tproxy + policy routing</Chip>} aside={<UnsavedChip dirty={dirty} />} className="mb-0" />
+          <GlassCard aria-label={t("Gateway Segment")} className="flex flex-col gap-3">
+            <CardHeader title={t("Gateway Segment")} detail={<Chip>{t("nftables tproxy + policy routing")}</Chip>} aside={<UnsavedChip dirty={dirty} />} className="mb-0" />
             <SegmentFields state={state} disabled={locked} />
             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-3">
               <ApplyStatus state={state} apply={apply} />
-              <Button size="sm" disabled={!dirty || locked} onClick={discard}>Discard</Button>
+              <Button size="sm" disabled={!dirty || locked} onClick={discard}>{t("Discard")}</Button>
               <ApplyButton apply={apply} enabled={canApply} />
             </div>
           </GlassCard>
-          <GlassCard aria-label="LAN access & IPv6" className="flex flex-col gap-3">
-            <CardHeader title="LAN access & IPv6" aside={<span className="text-caption text-t3">staged, saved by Apply to host</span>} className="mb-0" />
+          <GlassCard aria-label={t("IPv6")} className="flex flex-col gap-3">
+            <CardHeader title={t("IPv6")} aside={<span className="text-caption text-t3">{t("staged, saved by Apply to host")}</span>} className="mb-0" />
             <LanIpv6Fields state={state} network={network} disabled={locked} desktop />
           </GlassCard>
         </div>
         <div className="flex min-w-0 flex-col gap-3">
-          <GlassCard aria-label="Kill-switch" className="flex flex-col gap-3">
-            <CardHeader title="Kill-switch" className="mb-0" />
+          <GlassCard aria-label={t("Kill-switch")} className="flex flex-col gap-3">
+            <CardHeader title={t("Kill-switch")} className="mb-0" />
             <KillSwitchState network={network} stagedOff={!killSwitch} />
             <KillSwitchToggle state={state} disabled={locked} applyHint />
             {dirty ? <div className="flex justify-end"><ApplyButton apply={apply} enabled={canApply} /></div> : null}
           </GlassCard>
-          <GlassCard aria-label="Gateway DNS" className="flex flex-col gap-3">
-            <CardHeader title="Gateway DNS" aside={<Chip>applies live when a node is connected</Chip>} className="mb-0" />
+          <GlassCard aria-label={t("Gateway DNS")} className="flex flex-col gap-3">
+            <CardHeader title={t("Gateway DNS")} aside={<Chip>{t("applies live when a node is connected")}</Chip>} className="mb-0" />
             <GatewayDnsBody dns={dns} network={network} />
           </GlassCard>
           <DevicesCard network={network} devices={devices} />
@@ -157,7 +158,7 @@ const FIELD_SECTION: Partial<Record<NetworkField, PhoneSection>> = {
 function NetworkPhone({ network, state, apply, canApply, dns, devices, locked }: EditorParts) {
   const { dirty, discard, form } = state;
   const { control, formState: { errors } } = form;
-  const [killSwitch, ip, dhcpStart, dhcpEnd, lanAccess, ipv6, ip6Mode] = useWatch({ control, name: ["killSwitch", "ip", "dhcpStart", "dhcpEnd", "lanAccess", "ipv6", "ip6Mode"] });
+  const [killSwitch, ip, dhcpStart, dhcpEnd, ipv6, ip6Mode] = useWatch({ control, name: ["killSwitch", "ip", "dhcpStart", "dhcpEnd", "ipv6", "ip6Mode"] });
   const [toggled, setToggled] = useState<Record<PhoneSection, boolean>>({ segment: false, ipv6: false, dns: false, checklist: false });
   const failing = new Set((Object.keys(errors) as NetworkField[]).map((field) => FIELD_SECTION[field]));
   if (poolIssue({ ip, dhcpStart, dhcpEnd })) failing.add("segment");
@@ -168,43 +169,43 @@ function NetworkPhone({ network, state, apply, canApply, dns, devices, locked }:
     const open = toggled[name] || failing.has(name);
     return { collapsible: true, open, onToggle: () => setToggled((current) => ({ ...current, [name]: !open })) };
   };
-  const mode = ip6Mode === "static" ? "static /64" : ip6Mode === "auto" ? "auto" : "ULA";
+  const mode = ip6Mode === "static" ? t("static /64") : ip6Mode === "auto" ? t("auto") : "ULA";
   const steps = network.recommendations.length;
   return (
     <div className="flex flex-col gap-3 [&_input]:scroll-mb-44">
-      <GlassCard aria-label="Kill-switch" className="flex flex-col gap-3">
-        <CardHeader title="Kill-switch" className="mb-0" />
+      <GlassCard aria-label={t("Kill-switch")} className="flex flex-col gap-3">
+        <CardHeader title={t("Kill-switch")} className="mb-0" />
         <KillSwitchState network={network} stagedOff={!killSwitch} />
         <KillSwitchToggle state={state} disabled={locked} applyHint={false} />
       </GlassCard>
       <DevicesCard network={network} devices={devices} />
-      <section aria-label="DHCP leases" className="flex flex-col gap-2">
-        <CardHeader title="DHCP leases" detail={`${network.status.dhcp_clients} active`} aside={<Chip tone="ok">live</Chip>} className="mb-0 px-1" />
+      <section aria-label={t("DHCP leases")} className="flex flex-col gap-2">
+        <CardHeader title={t("DHCP leases")} detail={t("{n} active", { n: network.status.dhcp_clients })} aside={<Chip tone="ok">{t("live")}</Chip>} className="mb-0 px-1" />
         <LeasesList network={network} cards />
       </section>
       <GlassCard className="flex flex-col px-4 py-1">
-        <EditorSection title="Gateway Segment" note="nftables tproxy + policy routing" aside={<UnsavedChip dirty={dirty} />} {...section("segment")}>
+        <EditorSection title={t("Gateway Segment")} note={t("nftables tproxy + policy routing")} aside={<UnsavedChip dirty={dirty} />} {...section("segment")}>
           <SegmentFields state={state} disabled={locked} />
         </EditorSection>
         <EditorSection
-          title="LAN access & IPv6"
-          note="staged, saved by Apply to host"
-          summary={`LAN ${lanAccess ? "on" : "off"} · IPv6 ${ipv6 ? `on · ${mode}` : "off"}`}
+          title={t("IPv6")}
+          note={t("staged, saved by Apply to host")}
+          summary={ipv6 ? t("on · {mode}", { mode }) : t("off")}
           {...section("ipv6")}
         >
           <LanIpv6Fields state={state} network={network} disabled={locked} desktop={false} />
         </EditorSection>
         <EditorSection
-          title="Gateway DNS"
-          note="applies live when a node is connected"
-          summary={dns.settings.data ? (dns.settings.data.dns_intercept ? "on" : "off") : undefined}
+          title={t("Gateway DNS")}
+          note={t("applies live when a node is connected")}
+          summary={dns.settings.data ? (dns.settings.data.dns_intercept ? t("on") : t("off")) : undefined}
           aside={<GatewayDnsSwitch dns={dns} />}
           {...section("dns")}
         >
-          {cardFallback([dns.settings], "Gateway DNS did not load", "h-12") ?? <ClientDnsHint network={network} desktop={false} />}
+          {cardFallback([dns.settings], t("Gateway DNS did not load"), "h-12") ?? <ClientDnsHint network={network} desktop={false} />}
         </EditorSection>
-        <EditorSection title="Router checklist" note="the one box v2pi never touches" summary={`${steps} step${steps === 1 ? "" : "s"}`} {...section("checklist")}>
-          <p className="text-caption text-t3">from the saved plan · changes after Apply</p>
+        <EditorSection title={t("Router checklist")} note={t("the one box v2pi never touches")} summary={t("{n} {n|step|steps}", { n: steps })} {...section("checklist")}>
+          <p className="text-caption text-t3">{t("from the saved plan · changes after Apply")}</p>
           <Checklist network={network} collapsible />
         </EditorSection>
       </GlassCard>
@@ -212,7 +213,7 @@ function NetworkPhone({ network, state, apply, canApply, dns, devices, locked }:
         <ApplyStatus state={state} apply={apply} />
         {dirty ? (
           <div className="ml-auto flex items-center gap-2">
-            <Button size="sm" disabled={locked} onClick={discard}>Discard</Button>
+            <Button size="sm" disabled={locked} onClick={discard}>{t("Discard")}</Button>
             <ApplyButton apply={apply} enabled={canApply} />
           </div>
         ) : null}
@@ -223,7 +224,7 @@ function NetworkPhone({ network, state, apply, canApply, dns, devices, locked }:
 
 function NetworkSkeleton() {
   return (
-    <div aria-busy className="grid gap-3 md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+    <div aria-busy className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
       <Skeleton className="h-96" />
       <Skeleton className="h-96" />
     </div>
@@ -241,11 +242,11 @@ export function Network() {
   return (
     <div className="flex flex-col gap-3">
       {data ? <NetworkAlerts network={data} /> : null}
-      {data && !writing ? staleNotice([network], "Network did not refresh") : null}
+      {data && !writing ? staleNotice([network], t("Network did not refresh")) : null}
       {data ? (
         <NetworkEditor network={data} writing={writing} />
       ) : network.isError ? (
-        <ErrorState message="Network did not load" onRetry={() => void network.refetch()} />
+        <ErrorState message={t("Network did not load")} onRetry={() => void network.refetch()} />
       ) : (
         <NetworkSkeleton />
       )}

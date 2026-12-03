@@ -3,17 +3,18 @@
 import { z } from "zod";
 import type { Diagnostics, Settings } from "../../api/client";
 import { SETTINGS_REAPPLY_KEYS } from "../../api/client";
+import { t } from "../../i18n";
 
 /** The gateway reserves its tproxy port and its local proxy port (config.py), and refuses either here. */
 export const RESERVED_PORTS = [52345, 10808] as const;
 
 // Every message below is `config.py: validate_setting_values`' own, word for word — the card must not invent a
 // different sentence for the same refusal, or a client check and a server check read as two different problems.
-export const PORT_RANGE_MESSAGE = "stats_api_port must be 1..65535";
-export const PORT_RESERVED_MESSAGE = "stats_api_port collides with a system port";
-export const SAMPLE_MIN_MESSAGE = "traffic_sample_ms must be >= 500";
-export const SAMPLE_MAX_MESSAGE = "traffic_sample_ms must be <= 60000";
-export const integerMessage = (key: string) => `${key} must be an integer`;
+export const PORT_RANGE_MESSAGE = t("stats_api_port must be 1..65535");
+export const PORT_RESERVED_MESSAGE = t("stats_api_port collides with a system port");
+export const SAMPLE_MIN_MESSAGE = t("traffic_sample_ms must be >= 500");
+export const SAMPLE_MAX_MESSAGE = t("traffic_sample_ms must be <= 60000");
+export const integerMessage = (key: string) => t("{key} must be an integer", { key });
 
 export type StatsSettingKey = "stats_enabled" | "stats_api_port" | "traffic_sample_ms";
 
@@ -76,9 +77,11 @@ export function statsPatchReapplies(patch: Partial<Pick<Settings, StatsSettingKe
  * node connected must still read as "applies on next Connect", not as a live apply that did not happen.
  */
 export function statsSavedMessage(patch: Partial<Pick<Settings, StatsSettingKey>>, active: boolean): string {
-  if (!active || !statsPatchReapplies(patch)) return "saved, applies on next Connect";
-  if ("stats_enabled" in patch) return `traffic stats ${patch.stats_enabled ? "on" : "off"} · applied to the live tunnel`;
-  return "saved · applied to the live tunnel";
+  if (!active || !statsPatchReapplies(patch)) return t("saved, applies on next Connect");
+  if ("stats_enabled" in patch) {
+    return patch.stats_enabled ? t("traffic stats on · applied to the live tunnel") : t("traffic stats off · applied to the live tunnel");
+  }
+  return t("saved · applied to the live tunnel");
 }
 
 /**
@@ -89,8 +92,8 @@ export function statsSavedMessage(patch: Partial<Pick<Settings, StatsSettingKey>
 export function collectorWarning(diagnostics: Diagnostics | undefined, port: string): { title: string; text: string } | null {
   if (!diagnostics || diagnostics.stats_last_ok_at !== null || diagnostics.stats_fail_count <= 0) return null;
   return {
-    title: `The panel cannot reach xray's stats API on port ${port}`,
-    text: `${diagnostics.stats_error || "no reason reported"}. This is why the Home graph is flat; the durable totals already recorded are kept.`,
+    title: t("The panel cannot reach xray's stats API on port {port}", { port }),
+    text: t("{reason}. This is why the Home graph is flat; the durable totals already recorded are kept.", { reason: diagnostics.stats_error || t("no reason reported") }),
   };
 }
 
@@ -101,7 +104,7 @@ export function collectorWarning(diagnostics: Diagnostics | undefined, port: str
  */
 export function collectorOkLabel(diagnostics: Diagnostics | undefined): string | null {
   if (!diagnostics || diagnostics.stats_last_ok_at === null) return null;
-  return `${diagnostics.stats_fail_count} consecutive failures since the last success`;
+  return t("{n} consecutive failures since the last success", { n: diagnostics.stats_fail_count });
 }
 
 /**
@@ -110,9 +113,9 @@ export function collectorOkLabel(diagnostics: Diagnostics | undefined): string |
  * same way instead of duplicating a "1 fields invalid" bug.
  */
 export function statsInvalidMessage(errorCount: number): string {
-  return `${errorCount} field${errorCount === 1 ? "" : "s"} invalid · fix them to save`;
+  return t("{n} {n|field|fields} invalid · fix them to save", { n: errorCount });
 }
 
-export const STATS_NOTE =
-  "The panel reads xray's StatsService on this port to draw the Home graph. Turning collection off stops the graph " +
-  "and the data-used counters; the durable totals already recorded are kept.";
+export const STATS_NOTE = t(
+  "The panel reads xray's StatsService on this port to draw the Home graph. Turning collection off stops the graph and the data-used counters; the durable totals already recorded are kept.",
+);

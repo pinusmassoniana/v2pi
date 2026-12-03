@@ -13,13 +13,14 @@ import { ROLLBACK_TARGET_CHANGED, rollbackStillValid } from "../../features/home
 import { updateOutcome } from "../../features/system/updates";
 import { SECTIONS, type AppPath } from "../nav";
 import { closePalette, openPalette, usePalette } from "./palette";
+import { t } from "../../i18n";
 
 const ITEM =
-  "flex cursor-pointer select-none items-center gap-3 rounded-lg px-3 py-2 text-sm text-t1 data-[selected=true]:bg-glass-2 " +
+  "flex cursor-pointer select-none items-center gap-3 rounded-lg px-3 py-2 text-sm text-t1 data-[selected=true]:bg-glass-2 data-[selected=true]:outline-2 data-[selected=true]:-outline-offset-2 data-[selected=true]:outline-g2 " +
   "data-[disabled=true]:cursor-not-allowed data-[disabled=true]:opacity-50";
 /** Said when ⌘K is asked for a ping or a subscription refresh while one already runs (here or on a screen). */
-const PING_BUSY = "A ping is still running. Try again when it finishes";
-const REFRESH_BUSY = "A subscription refresh is still running. Try again when it finishes";
+const PING_BUSY = t("A ping is still running. Try again when it finishes");
+const REFRESH_BUSY = t("A subscription refresh is still running. Try again when it finishes");
 
 const GROUP =
   "px-1 pb-2 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-2xs " +
@@ -85,7 +86,7 @@ export function CommandPalette() {
       notifyError(null, PING_BUSY);
       return;
     }
-    void run(async () => { await ping.mutateAsync(kind); return `${label} ping finished`; }, `${label} ping failed`);
+    void run(async () => { await ping.mutateAsync(kind); return t("{kind} ping finished", { kind: label }); }, t("{kind} ping failed", { kind: label }));
   }
 
   function refreshAll() {
@@ -96,14 +97,14 @@ export function CommandPalette() {
     }
     void run(async () => {
       const result = await refresh.mutateAsync();
-      return `${result.succeeded}/${result.attempted} subscriptions refreshed`;
-    }, "refresh failed");
+      return t("{ok}/{n} subscriptions refreshed", { ok: result.succeeded, n: result.attempted });
+    }, t("refresh failed"));
   }
 
   async function rollBack() {
     const targetId = queryClient.getQueryData<Status>(keys.status)?.prev_active_node_id ?? null;
     closePalette();
-    if (!(await confirm("Roll back the live config to the previously applied node?", { confirmLabel: "Roll back" }))) return;
+    if (!(await confirm(t("Roll back the live config to the previously applied node?"), { confirmLabel: t("Roll back") }))) return;
     if (isConnectionBusy(queryClient)) {
       notifyError(null, CONNECTION_BUSY);
       return;
@@ -112,30 +113,30 @@ export function CommandPalette() {
       notifyError(null, ROLLBACK_TARGET_CHANGED);
       return;
     }
-    await run(async () => ((await rollback()).ok ? "Rolled back to the previous node" : "Nothing to roll back"), "roll back failed", { connectionWrite: true });
+    await run(async () => ((await rollback()).ok ? t("Rolled back to the previous node") : t("Nothing to roll back")), t("roll back failed"), { connectionWrite: true });
   }
 
   return (
     <Command.Dialog
       open={open}
       onOpenChange={(next) => (next ? openPalette(mode) : closePalette())}
-      label="Command menu"
-      overlayClassName="fixed inset-0 z-50 bg-[rgba(4,3,10,.6)] backdrop-blur-sm"
+      label={t("Command menu")}
+      overlayClassName="fixed inset-0 z-50 bg-[rgba(4,3,10,.6)] backdrop-blur-sm [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none"
       contentClassName="glass fixed left-1/2 top-[12dvh] z-50 w-[min(36rem,calc(100vw-2rem))] -translate-x-1/2 overflow-hidden p-0"
     >
       <Command.Input
-        placeholder={mode === "nodes" ? "Switch to node…" : "Search nodes, screens and actions…"}
-        className="h-12 w-full border-b border-line bg-transparent px-4 text-sm text-t1 outline-none placeholder:text-t3"
+        placeholder={mode === "nodes" ? t("Switch to node…") : t("Search nodes, screens and actions…")}
+        className="h-12 w-full border-b border-line bg-transparent px-4 text-sm text-t1 outline-none pointer-coarse:text-base placeholder:text-t3"
       />
       <Command.List className="max-h-[60dvh] overflow-y-auto p-2">
-        <Command.Empty className="p-4 text-sm text-t3">No matches.</Command.Empty>
+        <Command.Empty className="p-4 text-sm text-t3">{t("No matches.")}</Command.Empty>
         {/* forceMount while the nodes failed: cmdk hides a group none of whose items match what is typed */}
-        <Command.Group heading={mode === "nodes" ? "Connect to" : "Nodes"} forceMount={nodes.isError && nodes.data === undefined} className={GROUP}>
-          {nodes.isPending ? <Command.Loading>Loading nodes…</Command.Loading> : null}
+        <Command.Group heading={mode === "nodes" ? t("Connect to") : t("Nodes")} forceMount={nodes.isError && nodes.data === undefined} className={GROUP}>
+          {nodes.isPending ? <Command.Loading>{t("Loading nodes…")}</Command.Loading> : null}
           {nodes.isError && nodes.data === undefined ? (
             // Said whatever is typed — never left to read as "No matches." — and picking it tries again.
             <Command.Item forceMount value="__nodes-did-not-load" onSelect={() => void nodes.refetch()}>
-              Nodes did not load. Retry
+              {t("Nodes did not load. Retry")}
             </Command.Item>
           ) : null}
           {nodes.data?.map((n) => (
@@ -144,7 +145,7 @@ export function CommandPalette() {
               value={`node ${n.id} ${n.name} ${n.address} ${n.note}`}
               disabled={mode === "nodes" && connectionBusy}
               onSelect={() => (mode === "nodes"
-                ? void run(async () => { await apply(n.id); return `Connected to ${n.name}`; }, "connect failed", { connectionWrite: true })
+                ? void run(async () => { await apply(n.id); return t("Connected to {name}", { name: n.name }); }, t("connect failed"), { connectionWrite: true })
                 : openNode(n.id))}
               className={ITEM}
             >
@@ -155,7 +156,7 @@ export function CommandPalette() {
         </Command.Group>
         {mode === "all" ? (
           <>
-            <Command.Group heading="Go to" className={GROUP}>
+            <Command.Group heading={t("Go to")} className={GROUP}>
               {SECTIONS.flatMap((section) => section.tabs.map((tab) => (
                 <Command.Item key={tab.to} value={`go ${section.label} ${tab.label}`} onSelect={() => go(tab.to)} className={ITEM}>
                   {tab.label}
@@ -163,36 +164,36 @@ export function CommandPalette() {
                 </Command.Item>
               )))}
             </Command.Group>
-            <Command.Group heading="Actions" className={GROUP}>
+            <Command.Group heading={t("Actions")} className={GROUP}>
               <Command.Item
                 value="action connect best healthiest"
                 disabled={connectionBusy}
-                onSelect={() => void run(async () => `Connected to node ${(await connectBest(null)).node_id}`, "connect best failed", { connectionWrite: true })}
+                onSelect={() => void run(async () => t("Connected to node {id}", { id: (await connectBest(null)).node_id }), t("connect best failed"), { connectionWrite: true })}
                 className={ITEM}
               >
-                Connect best
+                {t("Connect best")}
               </Command.Item>
               <Command.Item value="action refresh all subscriptions" disabled={refreshBusy} onSelect={refreshAll} className={ITEM}>
-                Refresh all subscriptions
+                {t("Refresh all subscriptions")}
               </Command.Item>
               {rollbackAvailable ? (
                 <Command.Item value="action roll back previous node" disabled={connectionBusy} onSelect={() => void rollBack()} className={ITEM}>
-                  Roll back to previous node
+                  {t("Roll back to previous node")}
                 </Command.Item>
               ) : null}
               <Command.Item value="action tcp ping all nodes" disabled={pingBusy} onSelect={() => pingAll("tcp")} className={ITEM}>
-                TCP ping all nodes
+                {t("TCP ping all nodes")}
               </Command.Item>
               <Command.Item value="action http ping all nodes" disabled={pingBusy} onSelect={() => pingAll("http")} className={ITEM}>
-                HTTP ping all nodes
+                {t("HTTP ping all nodes")}
               </Command.Item>
               {/* B2: the only other way to run it is System › Panel, which is four keystrokes further away. */}
               <Command.Item
                 value="action check for updates new release version"
-                onSelect={() => void run(async () => updateOutcome(await checkUpdates()), "the release check failed")}
+                onSelect={() => void run(async () => updateOutcome(await checkUpdates()), t("the release check failed"))}
                 className={ITEM}
               >
-                Check for updates
+                {t("Check for updates")}
               </Command.Item>
             </Command.Group>
           </>

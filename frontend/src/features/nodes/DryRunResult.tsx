@@ -1,4 +1,5 @@
 import type { PreviewNodes } from "../../api/client";
+import { t } from "../../i18n";
 import { skippedText, skippedTotal } from "./subForm";
 
 /**
@@ -11,28 +12,28 @@ export function DryRunResult({ result, url }: { result: PreviewNodes; url: strin
   // because a dry-run that returns 6 of a provider's 12 servers is exactly when it is asked.
   const unsupported = skippedTotal(result.skipped);
   return (
-    <section aria-label="Dry-run result" className="flex flex-col gap-2 rounded-xl border border-line bg-glass p-3">
+    <section aria-label={t("Dry-run result")} className="flex flex-col gap-2 rounded-xl border border-line bg-glass p-3">
       <p className="truncate font-mono text-2xs text-t3" title={url}>{url}</p>
-      <p className="text-sm font-semibold text-t1">Dry-run: {result.count} node(s) · <span className="font-normal text-t2">{result.format}</span></p>
-      {result.truncated ? <p className="text-xs text-warn">Showing first {result.returned_count} of {result.count} nodes.</p> : null}
+      <p className="text-sm font-semibold text-t1">{t("Dry-run: {n} node(s)", { n: result.count })} · <span className="font-normal text-t2">{result.format}</span></p>
+      {result.truncated ? <p className="text-xs text-warn">{t("Showing first {shown} of {n} nodes.", { shown: result.returned_count, n: result.count })}</p> : null}
       {unsupported > 0 ? (
         <p className="text-xs text-t2">
-          {unsupported} unsupported {unsupported === 1 ? "entry" : "entries"} left out ({skippedText(result.skipped)}), this panel connects VLESS servers only.
+          {t("{n} unsupported {n|entry|entries} left out ({list}), this panel connects VLESS servers only.", { n: unsupported, list: skippedText(result.skipped) })}
         </p>
       ) : null}
       {result.count === 0 ? (
-        <p className="text-xs text-t2">No nodes parsed. Check the URL, token, or format.</p>
+        <p className="text-xs text-t2">{t("No nodes parsed. Check the URL, token, or format.")}</p>
       ) : (
         <div className="max-h-56 overflow-auto">
           <table className="w-full text-left text-caption">
             <thead className="text-2xs uppercase tracking-[.07em] text-t3">
               <tr>
-                <th scope="col" className="py-1 pr-2 font-semibold">name</th>
-                <th scope="col" className="py-1 pr-2 font-semibold">address</th>
-                <th scope="col" className="py-1 pr-2 font-semibold">port</th>
-                <th scope="col" className="py-1 pr-2 font-semibold">protocol</th>
-                <th scope="col" className="py-1 pr-2 font-semibold">transport</th>
-                <th scope="col" className="py-1 font-semibold">security</th>
+                <th scope="col" className="py-1 pr-2 font-semibold">{t("name")}</th>
+                <th scope="col" className="py-1 pr-2 font-semibold">{t("address")}</th>
+                <th scope="col" className="py-1 pr-2 font-semibold">{t("port")}</th>
+                <th scope="col" className="py-1 pr-2 font-semibold">{t("protocol")}</th>
+                <th scope="col" className="py-1 pr-2 font-semibold">{t("transport")}</th>
+                <th scope="col" className="py-1 font-semibold">{t("security")}</th>
               </tr>
             </thead>
             <tbody>

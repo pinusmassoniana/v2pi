@@ -3,20 +3,21 @@
 import type { DhcpClient, Reservation } from "../../api/client";
 import { compactBytes } from "../../lib/format";
 import { sortLeases } from "./leases";
+import { t } from "../../i18n";
 
 /** backend ReservationIn.name / MAX_RESERVATIONS */
 export const MAX_NAME = 32;
 
-export const PIN_HINT =
+export const PIN_HINT = t(
   "A pinned device always gets the same address from this gateway, which is what lets a routing rule "
   + "and a traffic counter name it. Pinning restarts the segment's DHCP server; devices keep their "
-  + "current address until they renew.";
+  + "current address until they renew.");
 
-export const UNPIN_CONFIRM =
+export const UNPIN_CONFIRM = t(
   "Unpin this device? It goes back to any free address, and its traffic stops being counted. "
-  + "A routing rule naming that address is left as it is.";
+  + "A routing rule naming that address is left as it is.");
 
-export const NAME_MESSAGE = "letters, digits and hyphens only";
+export const NAME_MESSAGE = t("letters, digits and hyphens only");
 
 /** The backend's `_HOSTNAME_RE`, so a name is refused here before it reaches dnsmasq's config. */
 const NAME_RE = /^[A-Za-z0-9]([A-Za-z0-9-]{0,30}[A-Za-z0-9])?$/;
@@ -43,15 +44,15 @@ export function deviceLabel(reservation: Reservation, leases: readonly DhcpClien
 /** "1.2 GB down · 240 MB up", or the honest "nothing yet" for a device that has not been seen. */
 export function usageText(reservation: Pick<Reservation, "up_bytes" | "down_bytes">): string {
   const total = reservation.up_bytes + reservation.down_bytes;
-  if (total <= 0) return "no traffic recorded";
-  return `${compactBytes(reservation.down_bytes)} down · ${compactBytes(reservation.up_bytes)} up`;
+  if (total <= 0) return t("no traffic recorded");
+  return t("{down} down · {up} up", { down: compactBytes(reservation.down_bytes), up: compactBytes(reservation.up_bytes) });
 }
 
 /** "in the last 24 h" / "in the last 60 min", for whatever window the gateway reported. */
 export function windowText(windowSec: number): string {
-  if (windowSec % 86_400 === 0) return `in the last ${windowSec / 86_400} d`;
-  if (windowSec % 3_600 === 0) return `in the last ${windowSec / 3_600} h`;
-  return `in the last ${Math.max(1, Math.round(windowSec / 60))} min`;
+  if (windowSec % 86_400 === 0) return t("in the last {n} d", { n: windowSec / 86_400 });
+  if (windowSec % 3_600 === 0) return t("in the last {n} h", { n: windowSec / 3_600 });
+  return t("in the last {n} min", { n: Math.max(1, Math.round(windowSec / 60)) });
 }
 
 /** Busiest first, so the card answers "who is using the bandwidth" without reading every row. */

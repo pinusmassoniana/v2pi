@@ -7,6 +7,7 @@ import type { EventLevel, NodeSlot, OutboundRates, PathLeg, PathRate, Tone } fro
 import { agoLabel } from "../../lib/dashboard";
 import { fmtRate, formatUriHost } from "../../lib/format";
 import { SLOW_LATENCY_MS, connectedState, type ActiveProbe } from "../../lib/nodeHealth";
+import { t } from "../../i18n";
 
 // The node-health rules Home shares with Nodes live in src/lib/nodeHealth.ts; Home's screens keep importing them from here.
 export {
@@ -14,6 +15,17 @@ export {
 } from "../../lib/nodeHealth";
 
 export interface Labelled<L extends string> { label: L; tone: Tone }
+
+/** The words a status label is shown in; the label itself stays English, as code compares it. */
+const LABEL_WORDS: Record<string, string> = {
+  RUNNING: t("RUNNING"), RECONNECTING: t("RECONNECTING"), STOPPED: t("STOPPED"),
+  ONLINE: t("ONLINE"), UNKNOWN: t("UNKNOWN"), OFFLINE: t("OFFLINE"),
+  "FAILOVER READY": t("FAILOVER READY"), "NO ELIGIBLE STANDBY": t("NO ELIGIBLE STANDBY"),
+};
+
+export function labelWords(label: string): string {
+  return LABEL_WORDS[label] ?? label;
+}
 
 /** The auto-failover alert stays for a day unless dismissed. */
 export const FAILOVER_ALERT_SEC = 86_400;
@@ -73,16 +85,16 @@ export function poolSize(segment: Pick<NetworkSegment, "dhcp_start" | "dhcp_end"
   return end[3]! >= start[3]! ? end[3]! - start[3]! + 1 : null;
 }
 
-const SECURITY: Record<string, string> = { reality: "Reality", tls: "TLS", none: "no TLS" };
+const SECURITY: Record<string, string> = { reality: "Reality", tls: "TLS", none: t("no TLS") };
 
 /** "VLESS · Reality · host:443" under the node name. */
 export function nodeEndpoint(node: Node): string {
-  const security = SECURITY[node.security] ?? (node.security || "no TLS");
+  const security = SECURITY[node.security] ?? (node.security || t("no TLS"));
   return `VLESS · ${security} · ${formatUriHost(node.address)}:${node.port}`;
 }
 
 /** Said when a confirmed rollback no longer matches what the gateway offers. */
-export const ROLLBACK_TARGET_CHANGED = "The rollback target changed. Try again";
+export const ROLLBACK_TARGET_CHANGED = t("The rollback target changed. Try again");
 
 /**
  * O12 (§12.5): the gateway says a rollback would work, and it would still go back to `prevId` — the node the user
@@ -160,7 +172,7 @@ export function outboundRates(frame: TrafficFrame | null): OutboundRates | null 
 /** O8 rate pill: "—" without a frame, "idle" when nothing moves either way, else one line per direction, each in its own unit. */
 export function rateLines(rate: PathRate | null): string[] {
   if (rate === null) return ["—"];
-  if (rate.down === 0 && rate.up === 0) return ["idle"];
+  if (rate.down === 0 && rate.up === 0) return [t("idle")];
   return [`↓ ${fmtRate(rate.down)}`, `↑ ${fmtRate(rate.up)}`];
 }
 
@@ -174,19 +186,19 @@ const SLOT_OFF = { leg: "off", note: null, tone: "neutral", ms: null } as const;
  */
 export function nodeHealthSlot(status: Status | undefined, frame: TrafficFrame | null, probe: ActiveProbe): NodeSlot {
   if (!status || status.active_node_id === null) return { ...SLOT_OFF, state: "none", text: "—" };
-  if (!status.running) return { ...SLOT_OFF, state: "stopped", text: "xray stopped" };
+  if (!status.running) return { ...SLOT_OFF, state: "stopped", text: t("xray stopped") };
   if (!frame) return { ...SLOT_OFF, state: "no-frame", text: "—" };
   const leg = tunnelLeg(status, probe);
-  if (leg === "bad") return { state: "bad", leg, text: "check failed", note: null, tone: "bad", ms: null };
-  if (leg === "off") return { ...SLOT_OFF, state: "stale", text: "health stale" };
+  if (leg === "bad") return { state: "bad", leg, text: t("check failed"), note: null, tone: "bad", ms: null };
+  if (leg === "off") return { ...SLOT_OFF, state: "stale", text: t("health stale") };
   const ms = liveLatency(probe);
-  if (ms !== null && ms > SLOW_LATENCY_MS) return { state: "slow", leg, text: `${ms} ms`, note: "slow", tone: "warn", ms };
-  return { state: "ok", leg, text: ms === null ? "OK" : `${ms} ms`, note: null, tone: "ok", ms };
+  if (ms !== null && ms > SLOW_LATENCY_MS) return { state: "slow", leg, text: `${ms} ms`, note: t("slow"), tone: "warn", ms };
+  return { state: "ok", leg, text: ms === null ? t("OK") : `${ms} ms`, note: null, tone: "ok", ms };
 }
 
 function rateWords(rate: PathRate | null): string {
-  if (rate === null) return "rates unknown";
-  return rate.down === 0 && rate.up === 0 ? "idle" : `down ${fmtRate(rate.down)}, up ${fmtRate(rate.up)}`;
+  if (rate === null) return t("rates unknown");
+  return rate.down === 0 && rate.up === 0 ? t("idle") : t("down {down}, up {up}", { down: fmtRate(rate.down), up: fmtRate(rate.up) });
 }
 
 export interface PathLabelInput {
@@ -202,24 +214,26 @@ export interface PathLabelInput {
 
 /** The tunnel in the path's name, in the latency pill's words: OFF only while nothing can carry it, never while health is just unknown. */
 const TUNNEL_WORDS: Record<NodeSlot["state"], string> = {
-  none: "OFF, no node",
-  stopped: "OFF, xray stopped",
-  "no-frame": "health unknown",
-  stale: "health stale",
-  bad: "DOWN, real check failed",
-  slow: "slow",
-  ok: "OK",
+  none: t("OFF, no node"),
+  stopped: t("OFF, xray stopped"),
+  "no-frame": t("health unknown"),
+  stale: t("health stale"),
+  bad: t("DOWN, real check failed"),
+  slow: t("slow"),
+  ok: t("OK"),
 };
 
 /** O8: the connection path's accessible name — the stops, the tunnel with its rates, direct traffic and the kill-switch. */
 export function pathLabel({ name, slot, rates, killSwitch, dim }: PathLabelInput): string {
   const parts = [
-    `Connection path: devices, gateway, ${name}, internet.`,
-    `Tunnel ${TUNNEL_WORDS[slot.state]}${slot.ms === null ? "" : `, ${slot.ms} ms`}, ${rateWords(rates?.proxy ?? null)}.`,
-    `Direct by routing rules: ${rateWords(rates?.direct ?? null)}.`,
-    `Kill-switch ${killSwitch}.`,
+    t("Connection path: devices, gateway, {node}, internet.", { node: name }),
+    slot.ms === null
+      ? t("Tunnel {state}, {rates}.", { state: TUNNEL_WORDS[slot.state], rates: rateWords(rates?.proxy ?? null) })
+      : t("Tunnel {state}, {ms} ms, {rates}.", { state: TUNNEL_WORDS[slot.state], ms: slot.ms, rates: rateWords(rates?.proxy ?? null) }),
+    t("Direct by routing rules: {rates}.", { rates: rateWords(rates?.direct ?? null) }),
+    t("Kill-switch {state}.", { state: killSwitch }),
   ];
-  if (dim) parts.push("Live stats paused.");
+  if (dim) parts.push(t("Live stats paused."));
   return parts.join(" ");
 }
 
@@ -230,8 +244,8 @@ export function latencyStats(active: ActiveProbe, nowMs: number): LatencyStats {
   const history = active?.lat_history ?? [];
   const avg = history.length ? Math.round(history.reduce((sum, ms) => sum + ms, 0) / history.length) : null;
   const ms = liveLatency(active);
-  if (ms !== null) return { ms, avg, fresh: true, sub: avg === null ? "live" : `avg ${avg} ms · live` };
-  const word = active?.stale ? "stale" : "unknown";
+  if (ms !== null) return { ms, avg, fresh: true, sub: avg === null ? t("live") : t("avg {ms} ms · live", { ms: avg }) };
+  const word = active?.stale ? t("stale") : t("unknown");
   const checked = active?.checked_at ? Date.parse(active.checked_at) : Number.NaN;
   return { ms: null, avg, fresh: false, sub: Number.isFinite(checked) ? `${word} · ${agoLabel(checked / 1000, nowMs / 1000)}` : word };
 }
@@ -302,7 +316,7 @@ export function routingSummary(routing: Routing, activeLabel: string): RoutingSu
   const defaultBadge = routeBadge(routing.default_action);
   return {
     rows,
-    header: `${rows.length} of ${routing.rules.length} rules`,
+    header: t("{n} of {total} rules", { n: rows.length, total: routing.rules.length }),
     defaultBadge,
     defaultTarget: defaultBadge === "proxy" ? `→ ${activeLabel}` : null,
   };
@@ -339,12 +353,14 @@ export function failoverHistory(events: readonly ConnEvent[], lastFailoverAt: nu
   const matching = events.filter((event) => FAILOVER_KIND.test(event.kind));
   if (matching.length > 0) return newestFirst(matching).slice(0, limit);
   return typeof lastFailoverAt === "number" && lastFailoverAt > 0
-    ? [{ ts: lastFailoverAt, kind: "failover", detail: "Auto-failover switched node" }]
+    ? [{ ts: lastFailoverAt, kind: "failover", detail: t("Auto-failover switched node") }]
     : [];
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTHS = [
+  t("Jan"), t("Feb"), t("Mar"), t("Apr"), t("May"), t("Jun"), t("Jul"), t("Aug"), t("Sep"), t("Oct"), t("Nov"), t("Dec"),
+];
 
 /** Local HH:MM:SS of an epoch-seconds timestamp. */
 export function clockTime(epochSec: number): string {

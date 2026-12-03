@@ -10,12 +10,13 @@ import { downloadText } from "../../lib/download";
 import { confirmTunnelStart } from "../../lib/tunnelStart";
 import { NO_ANSWER } from "./networkForm";
 import { removedMessage, suspendedMessage, type RwMessage } from "./revocation";
+import { t } from "../../i18n";
 
-export const CLIENT_NOT_FOUND = "client not found";
+export const CLIENT_NOT_FOUND = t("client not found");
 
 /** Remove's question, word for word. */
 export function removeClientMessage(name: string): string {
-  return `Remove ${name}? Its link and config stop working immediately.`;
+  return t("Remove {name}? Its link and config stop working immediately.", { name });
 }
 
 /** The client as the gateway's latest read holds it — gone, or changed, while a question was open. */
@@ -80,19 +81,19 @@ export function useRwClientActions({ onRemoved }: { onRemoved?: (client: RwClien
     mutationFn: (name: string) => addWrite(name),
     onSuccess: (reply, name) => {
       adopt(reply);
-      notifyOk(`added ${name}`);
+      notifyOk(t("added {name}", { name }));
     },
-    onError: failed("not added", "add failed"),
+    onError: failed(t("not added"), t("add failed")),
   });
   const enableMutation = useMutation({
     mutationKey: RW_WRITE,
     mutationFn: ({ client, enabled }: { client: RwClient; enabled: boolean }) => enableWrite(client.id, enabled),
     onSuccess: (reply, { enabled }) => {
       adopt(reply);
-      if (enabled) notifyOk("client resumed");
+      if (enabled) notifyOk(t("client resumed"));
       else say(suspendedMessage(reply));
     },
-    onError: (error, { enabled }) => failed(enabled ? "not resumed" : null, "update failed")(error),
+    onError: (error, { enabled }) => failed(enabled ? t("not resumed") : null, t("update failed"))(error),
   });
   const removeMutation = useMutation({
     mutationKey: RW_WRITE,
@@ -101,7 +102,7 @@ export function useRwClientActions({ onRemoved }: { onRemoved?: (client: RwClien
       adopt(reply);
       say(removedMessage(client.email, reply));
     },
-    onError: failed(null, "remove failed"),
+    onError: failed(null, t("remove failed")),
   });
   const { mutateAsync: addAsync } = addMutation;
   const { mutate: enable } = enableMutation;
@@ -138,7 +139,7 @@ export function useRwClientActions({ onRemoved }: { onRemoved?: (client: RwClien
   }, [queryClient, stillFine, enable]);
 
   const onRemove = useCallback(async (client: RwClient) => {
-    if (!(await confirm(removeClientMessage(client.email), { confirmLabel: "Remove" }))) return;
+    if (!(await confirm(removeClientMessage(client.email), { confirmLabel: t("Remove") }))) return;
     const now = latest(queryClient, client.id);
     if (!stillFine(client, now?.enabled ?? client.enabled)) return;
     removeClient(client, { onSuccess: () => onRemoved?.(client) });
@@ -148,9 +149,9 @@ export function useRwClientActions({ onRemoved }: { onRemoved?: (client: RwClien
     try {
       const { filename, config } = await api.rwClientConfig(client.id);
       downloadText(filename, config);
-      notifyOk(`${filename} downloaded, import it in Shadowrocket`);
+      notifyOk(t("{filename} downloaded, import it in Shadowrocket", { filename }));
     } catch (error) {
-      notifyError(error, "download failed");
+      notifyError(error, t("download failed"));
     }
   }, []);
 
@@ -158,9 +159,9 @@ export function useRwClientActions({ onRemoved }: { onRemoved?: (client: RwClien
     try {
       // Started inside the click: the link is fetched and written in one go, and never shown.
       await copyDeferred(api.rwClientLink(client.id).then((reply) => reply.link));
-      notifyOk("vless:// link copied");
+      notifyOk(t("vless:// link copied"));
     } catch (error) {
-      notifyError(null, error instanceof ApiError ? errText(error, "copy failed") : "copy failed");
+      notifyError(null, error instanceof ApiError ? errText(error, t("copy failed")) : t("copy failed"));
     }
   }, []);
 

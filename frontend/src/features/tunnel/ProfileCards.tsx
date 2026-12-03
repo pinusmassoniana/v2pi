@@ -6,6 +6,7 @@ import { ActiveBadge, DefaultBadge, FEATURES, OnOff, usedBy } from "./ProfilePar
 import { ProfileCardActions, type ProfileActionState } from "./ProfileRowActions";
 import type { ProfileListProps } from "./ProfilesTable";
 import type { ProfileRowCallbacks } from "./useProfileActions";
+import { t } from "../../i18n";
 
 interface CardProps extends ProfileActionState {
   profile: TuningProfile;
@@ -22,7 +23,7 @@ const ProfileCard = memo(function ProfileCard({ profile, actions, busy, connecti
             {profile.is_active ? <ActiveBadge /> : null}
             {profile.is_default ? <DefaultBadge /> : null}
           </p>
-          <p className="mt-0.5 text-caption text-t3">used by {usedBy(profile)} · {profile.fingerprint || NO_MIMICRY}</p>
+          <p className="mt-0.5 text-caption text-t3">{t("used by {count} · {fingerprint}", { count: usedBy(profile), fingerprint: profile.fingerprint || NO_MIMICRY })}</p>
         </div>
         <ProfileCardActions profile={profile} actions={actions} busy={busy} connectionBusy={connectionBusy} hasActiveNode={hasActiveNode} />
       </div>
@@ -39,7 +40,7 @@ const ProfileCard = memo(function ProfileCard({ profile, actions, busy, connecti
 /** T1 on a phone. */
 export function ProfileCards({ profiles, actions, busy, connectionBusy, hasActiveNode }: Omit<ProfileListProps, "editingId">) {
   return (
-    <ul aria-label="Profiles" className="flex flex-col gap-2.5">
+    <ul aria-label={t("Profiles")} className="flex flex-col gap-2.5">
       {profiles.map((profile) => (
         <ProfileCard key={profile.id} profile={profile} actions={actions} busy={busy} connectionBusy={connectionBusy} hasActiveNode={hasActiveNode} />
       ))}

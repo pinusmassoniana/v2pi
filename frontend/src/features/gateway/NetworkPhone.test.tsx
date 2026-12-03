@@ -40,7 +40,7 @@ describe("Network on a phone", () => {
     expect(within(leases).getAllByRole("listitem")).toHaveLength(7);
     expect(screen.queryByRole("region", { name: "Gateway Segment" })).toBeNull();
 
-    for (const [name, summary] of [["Gateway Segment", null], ["LAN access & IPv6", "LAN on · IPv6 on · static /64"], ["Gateway DNS", "off"], ["Router checklist", "6 steps"]] as const) {
+    for (const [name, summary] of [["Gateway Segment", null], ["IPv6", "on · static /64"], ["Gateway DNS", "off"], ["Router checklist", "6 steps"]] as const) {
       expect(header(name)).toHaveAttribute("aria-expanded", "false");
       if (summary) await waitFor(() => expect(header(name)).toHaveTextContent(summary));
     }
@@ -68,15 +68,15 @@ describe("Network on a phone", () => {
 
   it("a section's summary follows the form; Discard puts it back and hides the footer", async () => {
     await openPhone();
-    await userEvent.click(header("LAN access & IPv6"));
-    await userEvent.click(within(section("LAN access & IPv6")).getByRole("switch", { name: "IPv6 (tunnel)" }));
-    expect(within(section("LAN access & IPv6")).getByRole("switch", { name: "IPv6 (tunnel)" })).not.toBeChecked();
-    expect(section("LAN access & IPv6")).not.toHaveTextContent("Flipping it while the tunnel runs restarts xray.");
-    await userEvent.click(header("LAN access & IPv6"));
-    expect(header("LAN access & IPv6")).toHaveTextContent("LAN on · IPv6 off");
+    await userEvent.click(header("IPv6"));
+    await userEvent.click(within(section("IPv6")).getByRole("switch", { name: "IPv6 (tunnel)" }));
+    expect(within(section("IPv6")).getByRole("switch", { name: "IPv6 (tunnel)" })).not.toBeChecked();
+    expect(section("IPv6")).not.toHaveTextContent("Flipping it while the tunnel runs restarts xray.");
+    await userEvent.click(header("IPv6"));
+    expect(header("IPv6")).toHaveTextContent("off");
     await userEvent.click(footerButton("Discard")!);
     await waitFor(() => expect(footerButton("Discard")).toBeNull());
-    expect(header("LAN access & IPv6")).toHaveTextContent("LAN on · IPv6 on · static /64");
+    expect(header("IPv6")).toHaveTextContent("on · static /64");
   });
 
   it("a section with an error stays open, so the reason Apply is unavailable stays in view", async () => {

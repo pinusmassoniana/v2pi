@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 // A peek — Validate, a request preview, a dry-run — answers for the input it ran on. Once the form moves past that
 // input, its result is marked as stale instead of shown as if it were current. Pure and unit-tested.
 
@@ -7,7 +8,7 @@ export function runKey(input: unknown): string {
 }
 
 /** Shown in place of a result the form has moved past. */
-export const FORM_CHANGED = "Form changed since this run. Run it again.";
+export const FORM_CHANGED = t("Form changed since this run. Run it again.");
 
 /** Whether a result that ran on `ranKey` no longer describes the form, whose input is `liveKey` now. No result is never stale. */
 export function isStaleRun(ranKey: string | null | undefined, liveKey: string): boolean {

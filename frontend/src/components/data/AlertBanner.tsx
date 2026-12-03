@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "../../lib/cn";
 import { Button } from "../ui/Button";
+import { t } from "../../i18n";
 
 const SURFACE = {
   bad: "border-bad/40 bg-linear-to-r from-bad/20 to-bad/5",
@@ -61,7 +62,7 @@ export function AlertBanner({ tone, title, text, icon = "!", children, action, o
         </Button>
       ) : null}
       {onDismiss ? (
-        <Button variant="ghost" size="sm" className="size-7 px-0 text-base" aria-label={`Dismiss: ${title}`} onClick={onDismiss}>
+        <Button variant="ghost" size="sm" className="size-7 px-0 text-base" aria-label={t("Dismiss: {title}", { title })} onClick={onDismiss}>
           ×
         </Button>
       ) : null}

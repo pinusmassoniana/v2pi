@@ -1,5 +1,6 @@
 import type { Network } from "../api/client";
 import type { Tone as StateTone } from "../components/data/types";
+import { t } from "../i18n";
 
 /**
  * O4 / W6 kill-switch, from what the gateway has saved and confirmed — never from an unsaved toggle. Switched off is
@@ -42,16 +43,16 @@ export function networkView(net: Network): NetworkView {
   const up = net.status.segment_up;
   const ul = net.status.uplink ?? null;
   const ul6 = net.status.uplink6 ?? null;
-  const t = net.status.tunnel ?? null;
+  const tun = net.status.tunnel ?? null;
   return {
-    segment: { tone: boolTone(up), label: up === null ? "unknown" : up ? "up" : "down" },
-    uplink: { tone: boolTone(ul), label: ul === null ? "unknown" : ul ? "up" : "down" },
-    uplink6: { tone: boolTone(ul6), label: ul6 === null ? "unknown" : ul6 ? "up" : "down" },
+    segment: { tone: boolTone(up), label: up === null ? t("unknown") : up ? t("up") : t("down") },
+    uplink: { tone: boolTone(ul), label: ul === null ? t("unknown") : ul ? t("up") : t("down") },
+    uplink6: { tone: boolTone(ul6), label: ul6 === null ? t("unknown") : ul6 ? t("up") : t("down") },
     dhcp_clients: net.status.dhcp_clients,
     tunnel: {
-      tone: boolTone(t?.real_ok),
-      egress: t?.egress_ip ?? "—",
-      latency: t?.latency_ms != null ? `${t.latency_ms} ms` : "—",
+      tone: boolTone(tun?.real_ok),
+      egress: tun?.egress_ip ?? "—",
+      latency: tun?.latency_ms != null ? `${tun.latency_ms} ms` : "—",
     },
     wan_blocked: net.status.wan_blocked ?? false,
     foreign_ra: net.status.foreign_ra === true,

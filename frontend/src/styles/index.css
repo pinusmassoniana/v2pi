@@ -5,6 +5,7 @@
    Both themes are final. Dark glows; light replaces the glow with a soft card shadow. */
 :root,
 [data-theme="dark"] {
+  color-scheme: dark;
   --bg: #07060d;
   --glass: rgba(255, 255, 255, 0.065);
   --glass-2: rgba(255, 255, 255, 0.1);
@@ -30,6 +31,7 @@
 }
 
 [data-theme="light"] {
+  color-scheme: light;
   --bg: #f4f3fb;
   --glass: rgba(255, 255, 255, 0.72);
   --glass-2: rgba(255, 255, 255, 0.92);
@@ -76,15 +78,16 @@
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 }
 
-/* Type ramp: every font size in component code is one of these (or a Tailwind default). */
+/* Type ramp: every font size in component code is one of these (or a Tailwind default). In rem, so text follows the
+   browser's font-size setting (16px base: 13px = 0.8125rem). */
 @theme {
-  --text-2xs: 10.5px;
-  --text-caption: 11.5px;
-  --text-body: 13px;
-  --text-title: 15px;
-  --text-heading: 19px;
-  --text-kpi: 26px;
-  --text-display: 34px;
+  --text-2xs: 0.65625rem;
+  --text-caption: 0.71875rem;
+  --text-body: 0.8125rem;
+  --text-title: 0.9375rem;
+  --text-heading: 1.1875rem;
+  --text-kpi: 1.625rem;
+  --text-display: 2.125rem;
 }
 
 @utility bg-brand {

@@ -45,7 +45,7 @@ export function DropdownMenuItem({ className, hint, children, ...props }: Compon
     <Primitive.Item
       {...props}
       className={cn(
-        "flex min-h-9 cursor-pointer select-none flex-col justify-center rounded-lg px-2.5 py-1.5 outline-none data-[highlighted]:bg-glass-2 " +
+        "flex min-h-9 cursor-pointer select-none flex-col justify-center rounded-lg px-2.5 py-1.5 outline-none data-[highlighted]:bg-glass-2 data-[highlighted]:outline-2 data-[highlighted]:-outline-offset-2 data-[highlighted]:outline-g2 " +
           "data-[disabled]:cursor-not-allowed data-[disabled]:opacity-60",
         className,
       )}

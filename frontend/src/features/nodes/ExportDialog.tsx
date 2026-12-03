@@ -9,6 +9,7 @@ import { notifyError, notifyOk } from "../../components/ui/Toaster";
 import { copyText } from "../../lib/clipboard";
 import { flagEmoji } from "../../lib/flag";
 import { nodeJson, vlessUri } from "./vless";
+import { t } from "../../i18n";
 
 /** Copy one text; the button reads "Copied" for a moment and says so to screen readers. */
 function CopyBlock({ label, name, text, rows }: { label: string; name: string; text: string; rows: number }) {
@@ -17,20 +18,20 @@ function CopyBlock({ label, name, text, rows }: { label: string; name: string; t
   async function copy() {
     try {
       await copyText(text);   // the panel is served over plain HTTP, where navigator.clipboard does not exist
-      notifyOk("copied");
+      notifyOk(t("copied"));
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2_000);
     } catch {
-      notifyError(null, "copy failed");
+      notifyError(null, t("copy failed"));
     }
   }
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between gap-2">
         <label htmlFor={id} className="text-xs font-semibold text-t2">{label}</label>
-        <Button size="sm" aria-label={`Copy ${name}`} onClick={() => void copy()}>
+        <Button size="sm" aria-label={t("Copy {name}", { name })} onClick={() => void copy()}>
           <Copy size={14} aria-hidden />
-          <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
+          <span aria-live="polite">{copied ? t("Copied") : t("Copy")}</span>
         </Button>
       </div>
       <textarea
@@ -51,11 +52,11 @@ export function ExportDialog({ node, onClose }: { node: Node; onClose: () => voi
   const flag = flagEmoji(health?.egress_cc);
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent title={`Export ${flag ? `${flag} ` : ""}${node.name}`} initialFocus="overlay">
+      <DialogContent title={t("Export {name}", { name: `${flag ? `${flag} ` : ""}${node.name}` })} initialFocus="overlay">
         <div className="flex flex-col gap-3">
-          <CopyBlock label="vless:// link" name="link" text={vlessUri(node)} rows={4} />
-          <CopyBlock label="JSON · full node" name="JSON" text={nodeJson(node)} rows={10} />
-          <p className="text-caption text-t3">flow only for vision · pbk / sid only for reality · path / host / mode only for xhttp · IPv6 hosts are bracketed</p>
+          <CopyBlock label={t("vless:// link")} name={t("link")} text={vlessUri(node)} rows={4} />
+          <CopyBlock label={t("JSON · full node")} name="JSON" text={nodeJson(node)} rows={10} />
+          <p className="text-caption text-t3">{t("flow only for vision · pbk / sid only for reality · path / host / mode only for xhttp · IPv6 hosts are bracketed")}</p>
         </div>
       </DialogContent>
     </Dialog>

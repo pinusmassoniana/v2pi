@@ -10,6 +10,7 @@ import { Toggle } from "../../components/ui/Toggle";
 import { notifyError, notifyOk, notifyWarn } from "../../components/ui/Toaster";
 import { confirmTunnelStart, knownStatus } from "../../lib/tunnelStart";
 import { NO_ANSWER } from "./networkForm";
+import { t } from "../../i18n";
 
 interface Flip {
   on: boolean;
@@ -19,7 +20,8 @@ interface Flip {
 
 /** G1's toast once the gateway took the change. */
 export function dnsSavedMessage({ on, active }: Flip): string {
-  return active ? `gateway DNS ${on ? "on" : "off"} · applied to the live tunnel` : "saved, applies on next Connect";
+  if (!active) return t("saved, applies on next Connect");
+  return on ? t("gateway DNS on · applied to the live tunnel") : t("gateway DNS off · applied to the live tunnel");
 }
 
 /**
@@ -28,7 +30,7 @@ export function dnsSavedMessage({ on, active }: Flip): string {
  * revert; a 502 rolled it back. It waits while any settings write or connection write runs.
  */
 export function useGatewayDns() {
-  return useLiveSettingSwitch("dns_intercept", "gateway DNS", dnsSavedMessage);
+  return useLiveSettingSwitch("dns_intercept", t("gateway DNS"), dnsSavedMessage);
 }
 
 /** Boolean settings baked into the xray config, each flipped by a live switch. */
@@ -63,7 +65,7 @@ export function useLiveSettingSwitch(key: LiveSwitchKey, name: string, savedMess
         notifyWarn(NO_ANSWER);
         void invalidateRefused(queryClient, keys.settings);
       } else {
-        notifyError(error, `${name} was not saved`);
+        notifyError(error, t("{name} was not saved", { name }));
         void queryClient.invalidateQueries({ queryKey: keys.settings });
       }
     },
@@ -86,33 +88,34 @@ export function useLiveSettingSwitch(key: LiveSwitchKey, name: string, savedMess
 
 /** The switch, named "Gateway DNS" by its label, never nested in another control. */
 export function GatewayDnsSwitch({ dns }: { dns: ReturnType<typeof useGatewayDns> }) {
-  return <Toggle label="Gateway DNS" checked={dns.settings.data?.dns_intercept ?? false} disabled={dns.busy || !dns.settings.data} onCheckedChange={(on) => void dns.flip(on)} />;
+  return <Toggle label={t("Gateway DNS")} checked={dns.settings.data?.dns_intercept ?? false} disabled={dns.busy || !dns.settings.data} onCheckedChange={(on) => void dns.flip(on)} />;
 }
 
 /** The note under the switch while client DNS is the gateway itself, which the intercept never sees. */
 export function ClientDnsHint({ network, desktop }: { network: Network; desktop: boolean }) {
   const { client_dns: clientDns, ip } = network.segment;
   if (clientDns !== ip) return null;
+  const [before, after] = t("Client DNS is the gateway itself ({ip}), a private destination. The intercept does not see client DNS.").split("{ip}");
   return (
     <p className="rounded-xl border border-line bg-glass px-3 py-2 text-xs leading-relaxed text-t2">
       {desktop
-        ? <>Client DNS is the gateway itself (<span className="font-mono">{ip}</span>), a private destination. The intercept does not see client DNS.</>
-        : "Resolve segment DNS in the gateway over DoH · the intercept does not see client DNS while it points at the gateway."}
+        ? <>{before}<span className="font-mono">{ip}</span>{after}</>
+        : t("Resolve segment DNS in the gateway over DoH · the intercept does not see client DNS while it points at the gateway.")}
     </p>
   );
 }
 
 /** The card's body on a desktop: the switch with its text, and the hint. */
 export function GatewayDnsBody({ dns, network }: { dns: ReturnType<typeof useGatewayDns>; network: Network }) {
-  const fallback = cardFallback([dns.settings], "Gateway DNS did not load", "h-12");
+  const fallback = cardFallback([dns.settings], t("Gateway DNS did not load"), "h-12");
   return (
     fallback ?? (
       <div className="flex flex-col gap-2.5">
         <div className="flex items-start gap-3">
           <div className="pt-0.5"><GatewayDnsSwitch dns={dns} /></div>
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-t1">Resolve segment DNS in the gateway over DoH</p>
-            <p className="text-xs text-t3">for nodes that don't relay UDP · saved as soon as you flip it</p>
+            <p className="text-sm font-semibold text-t1">{t("Resolve segment DNS in the gateway over DoH")}</p>
+            <p className="text-xs text-t3">{t("for nodes that don't relay UDP · saved as soon as you flip it")}</p>
           </div>
         </div>
         <ClientDnsHint network={network} desktop />

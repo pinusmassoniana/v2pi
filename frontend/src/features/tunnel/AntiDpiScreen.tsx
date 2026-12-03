@@ -18,6 +18,7 @@ import { NO_ACTIVE_NODE_HINT } from "./ProfileRowActions";
 import { ProfilesTable } from "./ProfilesTable";
 import { useProfileActions } from "./useProfileActions";
 import { useProfileEditor } from "./useProfileEditor";
+import { t } from "../../i18n";
 
 /**
  * Tunnel › Anti-DPI (T1–T5): the polling owner of the profiles while it is mounted. On a desktop the list and the
@@ -51,29 +52,29 @@ export function AntiDpi() {
   return (
     <div className="grid items-start gap-3 min-[1180px]:grid-cols-[minmax(0,1fr)_minmax(0,30rem)]">
       {showList ? (
-        <section aria-label="Anti-DPI profiles" className="flex min-w-0 flex-col gap-3">
+        <section aria-label={t("Anti-DPI profiles")} className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2 px-1">
-            <h2 className="text-title font-bold text-t1">{list ? `${list.length} profile${list.length === 1 ? "" : "s"}` : "Profiles"}</h2>
-            <span className="text-xs text-t3">· ⟳ live-apply</span>
+            <h2 className="text-title font-bold text-t1">{list ? t("{n} {n|profile|profiles}", { n: list.length }) : t("Profiles")}</h2>
+            <span className="text-xs text-t3">· ⟳ {t("live-apply")}</span>
             {!desktop ? (
               <Button size="sm" variant="primary" className="ml-auto" onClick={() => editor.reset(true)}>
-                <Plus size={14} aria-hidden />New profile
+                <Plus size={14} aria-hidden />{t("New profile")}
               </Button>
             ) : null}
           </div>
           <p className="px-1 text-xs text-t2">{HEADER_HINT}</p>
           {list && activeNodeId.data === null ? <p className="px-1 text-xs text-warn">⚡ {NO_ACTIVE_NODE_HINT}</p> : null}
-          {list ? staleNotice([profiles], "Profiles did not refresh") : null}
+          {list ? staleNotice([profiles], t("Profiles did not refresh")) : null}
           {list === undefined ? (
             profiles.isError ? (
-              <ErrorState message="Profiles did not load" onRetry={() => void profiles.refetch()} />
+              <ErrorState message={t("Profiles did not load")} onRetry={() => void profiles.refetch()} />
             ) : (
-              <GlassCard aria-label="Profiles" aria-busy className="flex flex-col gap-2">
+              <GlassCard aria-label={t("Profiles")} aria-busy className="flex flex-col gap-2">
                 {[0, 1, 2].map((row) => <Skeleton key={row} className="h-11" />)}
               </GlassCard>
             )
           ) : list.length === 0 ? (
-            <EmptyState title="No profiles" />
+            <EmptyState title={t("No profiles")} />
           ) : desktop ? (
             <GlassCard className="overflow-hidden p-0">
               <ProfilesTable profiles={list} editingId={editingId} actions={actions} busy={busy} connectionBusy={connectionBusy} hasActiveNode={hasActiveNode} />
@@ -85,7 +86,7 @@ export function AntiDpi() {
       ) : null}
       {showEditor ? (
         <GlassCard
-          aria-label="Profile editor"
+          aria-label={t("Profile editor")}
           className="flex min-w-0 flex-col gap-3 min-[1180px]:sticky min-[1180px]:top-5 min-[1180px]:max-h-[calc(100dvh-6.5rem)] min-[1180px]:overflow-y-auto min-[1180px]:bg-solid min-[1180px]:pb-0"
         >
           <EditorHeader

@@ -2,15 +2,16 @@
 // asked before it runs and the one said after. Pure and unit-tested; no value here is ever logged, cached or sent
 // anywhere but `POST /password`.
 import { z } from "zod";
+import { t } from "../../i18n";
 
 /** `PasswordChangeIn`: new_password min 8, max 256; current_password max 256 (api/schemas.py). */
 export const MIN_PASSWORD = 8;
 export const MAX_PASSWORD = 256;
 
-export const TOO_SHORT = `at least ${MIN_PASSWORD} characters`;
-export const TOO_LONG = `at most ${MAX_PASSWORD} characters`;
-export const MISMATCH = "does not match";
-export const CURRENT_REQUIRED = "enter your current password";
+export const TOO_SHORT = t("at least {n} characters", { n: MIN_PASSWORD });
+export const TOO_LONG = t("at most {n} characters", { n: MAX_PASSWORD });
+export const MISMATCH = t("does not match");
+export const CURRENT_REQUIRED = t("enter your current password");
 /** The gateway's own answer to a wrong current password (routes.py), attached to that field. */
 export const WRONG_CURRENT = "current password incorrect";
 
@@ -42,7 +43,7 @@ export function passwordFormValid(values: PasswordFormValues): boolean {
  */
 export function strength(password: string): string {
   if (!password) return "";
-  if (password.length < MIN_PASSWORD) return `too short (min ${MIN_PASSWORD})`;
+  if (password.length < MIN_PASSWORD) return t("too short (min {n})", { n: MIN_PASSWORD });
   let score = 0;
   if (/[a-z]/.test(password) && /[A-Z]/.test(password)) score++;
   if (/\d/.test(password)) score++;
@@ -59,33 +60,41 @@ export function strength(password: string): string {
  * action with no undo, so the clause keeps its warning and loses only the number.
  */
 export function passwordConfirm(count: number | undefined): string {
-  const head = "Change the password? Every other signed-in session is signed out";
-  const tail = "Anything using them stops working until you issue new ones.";
-  if (count === undefined) return `${head}, and every API token is deleted. ${tail}`;
-  if (count === 0) return `${head}.`;
-  return `${head}, and all ${count} API token${count === 1 ? "" : "s"} are deleted. ${tail}`;
+  if (count === undefined) {
+    return t("Change the password? Every other signed-in session is signed out, and every API token is deleted. Anything using them stops working until you issue new ones.");
+  }
+  if (count === 0) return t("Change the password? Every other signed-in session is signed out.");
+  return t(
+    "Change the password? Every other signed-in session is signed out, and all {n} {n|API token|API tokens} are deleted. Anything using them stops working until you issue new ones.",
+    { n: count },
+  );
 }
 
 /** Said afterwards. This session survives — the handler adopts the new epoch — and the screen says which ones did not. */
 export function passwordChangedMessage(count: number | undefined): string {
-  const head = "password changed · other sessions signed out";
-  if (count === undefined) return `${head} · API tokens revoked`;
-  if (count === 0) return head;
-  return `${head} · ${count} API token${count === 1 ? "" : "s"} revoked`;
+  if (count === undefined) return t("password changed · other sessions signed out · API tokens revoked");
+  if (count === 0) return t("password changed · other sessions signed out");
+  return t("password changed · other sessions signed out · {n} {n|API token|API tokens} revoked", { n: count });
 }
 
 /** The card's own warning, with the count the confirm will repeat. */
 export function passwordNote(count: number | undefined): string {
-  const rules = "Minimum 8 characters; strength is a hint, not a rule.";
-  if (count === 0) return `Changing it signs out every other session. This browser stays signed in. ${rules}`;
-  const tokens = count === undefined ? "every API token" : `all ${count} API token${count === 1 ? "" : "s"}`;
-  return `Changing it signs out every other session and deletes ${tokens}, this browser stays signed in. ${rules}`;
+  if (count === 0) {
+    return t("Changing it signs out every other session. This browser stays signed in. Minimum 8 characters; strength is a hint, not a rule.");
+  }
+  if (count === undefined) {
+    return t("Changing it signs out every other session and deletes every API token, this browser stays signed in. Minimum 8 characters; strength is a hint, not a rule.");
+  }
+  return t(
+    "Changing it signs out every other session and deletes all {n} {n|API token|API tokens}, this browser stays signed in. Minimum 8 characters; strength is a hint, not a rule.",
+    { n: count },
+  );
 }
 
 // --- the idle timeout, the other half of this screen's settings ---
 
 /** The gateway's own message for a negative value (config.py SETTINGS_INT_BOUNDS). No invented floor above it. */
-export const TIMEOUT_MESSAGE = "session_timeout_min must be >= 0";
+export const TIMEOUT_MESSAGE = t("session_timeout_min must be >= 0");
 
 export const idleTimeoutSchema = z.string().refine((value) => /^\d+$/.test(value.trim()), TIMEOUT_MESSAGE);
 
@@ -95,5 +104,5 @@ export function parseIdleTimeout(value: string): number | null {
 }
 
 export function idleTimeoutMessage(minutes: number): string {
-  return minutes === 0 ? "idle timeout off" : `idle timeout · ${minutes} min`;
+  return minutes === 0 ? t("idle timeout off") : t("idle timeout · {n} min", { n: minutes });
 }

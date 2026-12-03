@@ -4,6 +4,7 @@ import { cn } from "../../lib/cn";
 import { fmtRate } from "../../lib/format";
 import { useSvgId } from "./svgId";
 import { CHART_WIDTH, trafficGeometry } from "./trafficGeometry";
+import { t, tx } from "../../i18n";
 
 export const TRAFFIC_WINDOWS = [
   { label: "1m", sec: 60 },
@@ -52,7 +53,7 @@ export function TrafficChart({ samples, windowSec, onWindowChange, peak, stale, 
   let plot: ReactNode = body;
   if (plot === undefined || plot === null) {
     plot = g.points < 2 ? (
-      <p className="grid place-items-center text-sm text-t3" style={{ height }}>Waiting for traffic…</p>
+      <p className="grid place-items-center text-sm text-t3" style={{ height }}>{t("Waiting for traffic…")}</p>
     ) : (
       <div data-stale={stale || undefined} className={cn("flex gap-2 transition-[opacity,filter] duration-200", stale && "opacity-40 saturate-[.2]")}>
         <div aria-hidden className="flex flex-col justify-between pb-5 text-right text-2xs leading-none text-t3" style={{ height: height + 20 }}>
@@ -62,7 +63,7 @@ export function TrafficChart({ samples, windowSec, onWindowChange, peak, stale, 
           <div className="relative">
             <svg
               role="img"
-              aria-label={`Throughput over the last ${label}${stale ? "; tunnel health is stale" : ""}`}
+              aria-label={stale ? t("Throughput over the last {window}; tunnel health is stale", { window: label }) : t("Throughput over the last {window}", { window: label })}
               viewBox={`0 0 ${CHART_WIDTH} ${height}`}
               preserveAspectRatio="none"
               className="block w-full overflow-visible"
@@ -113,10 +114,10 @@ export function TrafficChart({ samples, windowSec, onWindowChange, peak, stale, 
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div aria-hidden className="flex items-center gap-3 text-caption text-t2">
-          <span className="inline-flex items-center gap-1.5"><i className="h-0.5 w-3.5 rounded-full bg-linear-to-r from-g1 to-g2" />down</span>
-          <span className="inline-flex items-center gap-1.5"><i className="h-0.5 w-3.5 rounded-full bg-series-up" />up</span>
+          <span className="inline-flex items-center gap-1.5"><i className="h-0.5 w-3.5 rounded-full bg-linear-to-r from-g1 to-g2" />{tx("traffic", "down")}</span>
+          <span className="inline-flex items-center gap-1.5"><i className="h-0.5 w-3.5 rounded-full bg-series-up" />{tx("traffic", "up")}</span>
         </div>
-        <div role="group" aria-label="Chart window" className="inline-flex gap-0.5 rounded-[10px] border border-line bg-glass p-[3px]">
+        <div role="group" aria-label={t("Chart window")} className="inline-flex gap-0.5 rounded-[10px] border border-line bg-glass p-[3px]">
           {TRAFFIC_WINDOWS.map((w) => (
             <button
               key={w.sec}
@@ -137,7 +138,7 @@ export function TrafficChart({ samples, windowSec, onWindowChange, peak, stale, 
       {stale && !body ? (
         <p role="status" className="flex items-center gap-2 text-caption text-warn">
           <span aria-hidden className="grid size-5 place-items-center rounded-md bg-warn/20 text-caption font-extrabold">!</span>
-          Tunnel health is stale. Rates are not proof of a healthy tunnel
+          {t("Tunnel health is stale. Rates are not proof of a healthy tunnel")}
         </p>
       ) : null}
     </div>

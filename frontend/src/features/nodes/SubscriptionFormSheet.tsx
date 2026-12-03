@@ -22,6 +22,7 @@ import {
   CLIENT_PRESETS, CUSTOM_PRESET, DEVICE_CHANGE_WARNING, blankSubForm, buildInjection, changesDeviceId, formToSubIn, matchPreset,
   presetHeaders, subFormSchema, subToForm, type SubFormValues,
 } from "./subForm";
+import { t } from "../../i18n";
 
 // previewSubNodes' own fetch is the slow one — the backend budgets 20 s for it; give the client a
 // margin over that instead of racing it with the shared 20 s default (REQUEST_TIMEOUT_MS in client.ts).
@@ -52,15 +53,15 @@ function ClientPresetField({ headers, storedHeaders, onPick }: {
   const deviceChanged = storedHeaders !== null && changesDeviceId(storedHeaders, headers);
   return (
     <div className="flex flex-col gap-1.5">
-      <FieldShell id="sub-form-client" label="Pose as client">
+      <FieldShell id="sub-form-client" label={t("Pose as client")}>
         <Select id="sub-form-client" value={current} onChange={(event) => { if (event.target.value !== CUSTOM_PRESET) onPick(event.target.value); }}>
           {CLIENT_PRESETS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-          <option value={CUSTOM_PRESET} disabled>Custom</option>
+          <option value={CUSTOM_PRESET} disabled>{t("Custom")}</option>
         </Select>
       </FieldShell>
       <p className="px-1 text-caption leading-relaxed text-t3">
-        {preset ? preset.note : "Edited by hand. No preset matches these headers."}{" "}
-        Only the HTTP request is imitated; the TLS handshake is still the gateway's own.
+        {preset ? preset.note : t("Edited by hand. No preset matches these headers.")}{" "}
+        {t("Only the HTTP request is imitated; the TLS handshake is still the gateway's own.")}
       </p>
       {deviceChanged ? (
         <p role="alert" className="rounded-xl border border-warn/40 bg-warn/10 px-3 py-2 text-caption leading-relaxed text-t1">
@@ -101,7 +102,7 @@ export function SubscriptionFormSheet({ sub, onClose }: { sub?: Subscription; on
   // only for this form's latest save while it is still open — a stale save never closes a form opened after it.
   const save = useMutation({
     mutationFn: (values: SubFormValues) => (edit ? updateWrite(sub.id, formToSubIn(values, true)) : addWrite(formToSubIn(values, false))),
-    onSuccess: (saved) => notifyOk(edit ? `Saved ${saved.name}` : `Added ${saved.name}`),
+    onSuccess: (saved) => notifyOk(edit ? t("Saved {name}", { name: saved.name }) : t("Added {name}", { name: saved.name })),
   });
 
   /** The URL and injection as typed now, once the URL is there. */
@@ -120,7 +121,7 @@ export function SubscriptionFormSheet({ sub, onClose }: { sub?: Subscription; on
     try {
       setPreview({ busy: false, data: await api.previewSub(target.url, target.injection), error: null, target });
     } catch (error) {
-      setPreview({ busy: false, data: null, error: errText(error, "preview failed"), target });
+      setPreview({ busy: false, data: null, error: errText(error, t("preview failed")), target });
     }
   }
 
@@ -131,7 +132,7 @@ export function SubscriptionFormSheet({ sub, onClose }: { sub?: Subscription; on
     try {
       setDryRun({ busy: false, data: await api.previewSubNodes(target.url, target.injection, DRY_RUN_TIMEOUT_MS), error: null, target });
     } catch (error) {
-      setDryRun({ busy: false, data: null, error: errText(error, "dry-run failed"), target });   // 502 fetch / 422 parse
+      setDryRun({ busy: false, data: null, error: errText(error, t("dry-run failed")), target });   // 502 fetch / 422 parse
     }
   }
 
@@ -141,24 +142,24 @@ export function SubscriptionFormSheet({ sub, onClose }: { sub?: Subscription; on
     save.mutate(values, {
       onSuccess: () => onClose(),
       // 422 "url: …" (a bad scheme or a private address): the form stays as typed, with the reason in it.
-      onError: (error) => setSaveError(errText(error, edit ? "save failed" : "add failed")),
+      onError: (error) => setSaveError(errText(error, edit ? t("save failed") : t("add failed"))),
     });
   });
 
   return (
     <Sheet open dirty={dirty} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <SheetContent title={edit ? `Edit · ${sub.name}` : "Add subscription"} className="max-md:h-[96dvh] max-md:max-h-[96dvh]">
+      <SheetContent title={edit ? t("Edit · {name}", { name: sub.name }) : t("Add subscription")} className="max-md:h-[96dvh] max-md:max-h-[96dvh]">
         <form onSubmit={submit} noValidate className="flex flex-col gap-3">
-          {edit && dirty ? <p className="text-xs font-semibold text-warn">● unsaved changes</p> : null}
+          {edit && dirty ? <p className="text-xs font-semibold text-warn">● {t("unsaved changes")}</p> : null}
           {saveError ? <p role="alert" className="rounded-xl border border-bad/40 bg-bad/10 p-3 text-sm text-t1">{saveError}</p> : null}
           <div className="grid grid-cols-[minmax(0,1fr)_8rem] gap-2.5">
-            <TextField label="Name" required error={errors.name?.message} autoComplete="off" {...register("name")} />
-            <TextField label="Auto-update, min" hint="0 = off" type="number" inputMode="numeric" min={0} error={errors.minutes?.message} {...register("minutes")} />
+            <TextField label={t("Name")} required error={errors.name?.message} autoComplete="off" {...register("name")} />
+            <TextField label={t("Auto-update, min")} hint={t("0 = off")} type="number" inputMode="numeric" min={0} error={errors.minutes?.message} {...register("minutes")} />
           </div>
           <TextField
             label="URL"
             required
-            hint={edit ? "re-validated only when changed" : undefined}
+            hint={edit ? t("re-validated only when changed") : undefined}
             error={errors.url?.message}
             autoComplete="off"
             className="font-mono text-xs"
@@ -168,16 +169,16 @@ export function SubscriptionFormSheet({ sub, onClose }: { sub?: Subscription; on
             <>
               <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-glass px-3 py-2">
                 <div>
-                  <p className="text-sm font-semibold text-t1">Enabled</p>
-                  <p className="text-caption text-t3">auto + refresh all</p>
+                  <p className="text-sm font-semibold text-t1">{t("Enabled")}</p>
+                  <p className="text-caption text-t3">{t("auto + refresh all")}</p>
                 </div>
                 <Controller
                   control={control}
                   name="enabled"
-                  render={({ field }) => <Toggle label="Enabled" checked={field.value} onCheckedChange={field.onChange} />}
+                  render={({ field }) => <Toggle label={t("Enabled")} checked={field.value} onCheckedChange={field.onChange} />}
                 />
               </div>
-              <FieldShell id="sub-form-profile" label="Default tuning profile for new nodes">
+              <FieldShell id="sub-form-profile" label={t("Default tuning profile for new nodes")}>
                 {/* Controlled: the profiles arrive after the form opens, and the stored choice must still show once they do. */}
                 <Controller
                   control={control}
@@ -193,14 +194,14 @@ export function SubscriptionFormSheet({ sub, onClose }: { sub?: Subscription; on
             storedHeaders={edit ? defaults.headers : null}
             onPick={(id) => setValue("headers", presetHeaders(id), { shouldDirty: true })}
           />
-          <KeyValueRowsEditor name="headers" control={control} register={register} legend="Headers" item="Header" addLabel="Add header" keyPlaceholder="header" empty="No headers" />
-          <p className="-mt-1.5 px-1 text-caption text-t3">Detailed device fingerprint placeholders are opt-in; the default sends only coarse OS data.</p>
-          <KeyValueRowsEditor name="queries" control={control} register={register} legend="Query params" item="Query param" addLabel="Add param" keyPlaceholder="key" empty="No query params" />
+          <KeyValueRowsEditor name="headers" control={control} register={register} legend={t("Headers")} item={t("Header")} addLabel={t("Add header")} keyPlaceholder={t("header")} empty={t("No headers")} />
+          <p className="-mt-1.5 px-1 text-caption text-t3">{t("Detailed device fingerprint placeholders are opt-in; the default sends only coarse OS data.")}</p>
+          <KeyValueRowsEditor name="queries" control={control} register={register} legend={t("Query params")} item={t("Query param")} addLabel={t("Add param")} keyPlaceholder={t("key")} empty={t("No query params")} />
 
           <div className="flex flex-wrap items-center gap-2">
-            <Button disabled={preview.busy} onClick={() => void runPreview()}>{preview.busy ? "Previewing…" : "Preview request"}</Button>
-            <Button disabled={dryRun.busy} onClick={() => void runDryRun()}>{dryRun.busy ? "Parsing… (up to 20 s)" : "Dry-run parse"}</Button>
-            <span className="text-caption text-t3">preview doesn't fetch · dry-run does</span>
+            <Button disabled={preview.busy} onClick={() => void runPreview()}>{preview.busy ? t("Previewing…") : t("Preview request")}</Button>
+            <Button disabled={dryRun.busy} onClick={() => void runDryRun()}>{dryRun.busy ? t("Parsing… (up to 20 s)") : t("Dry-run parse")}</Button>
+            <span className="text-caption text-t3">{t("preview doesn't fetch · dry-run does")}</span>
           </div>
           {/* An answer — result or failure — is about the input it ran on; once the form moves past it, it is marked. */}
           {preview.data || preview.error ? (
@@ -215,9 +216,9 @@ export function SubscriptionFormSheet({ sub, onClose }: { sub?: Subscription; on
           ) : null}
 
           <div className="sticky bottom-0 -mx-5 -mb-5 flex items-center justify-end gap-2 border-t border-line bg-solid px-5 py-3">
-            <span className="mr-auto text-caption text-t3">Nothing is saved until {edit ? "Save" : "Add subscription"}</span>
-            <Button onClick={() => void closeGuarded(dirty, onClose)}>Cancel</Button>
-            <Button type="submit" variant="primary" disabled={save.isPending}>{save.isPending ? "Saving…" : edit ? "Save" : "Add subscription"}</Button>
+            <span className="mr-auto text-caption text-t3">{t("Nothing is saved until {action}", { action: edit ? t("Save") : t("Add subscription") })}</span>
+            <Button onClick={() => void closeGuarded(dirty, onClose)}>{t("Cancel")}</Button>
+            <Button type="submit" variant="primary" disabled={save.isPending}>{save.isPending ? t("Saving…") : edit ? t("Save") : t("Add subscription")}</Button>
           </div>
         </form>
       </SheetContent>

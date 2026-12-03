@@ -18,6 +18,7 @@ import { ActiveLine, FailBadge, StaleBadge } from "./probe";
 import { ProfileRow } from "./ProfileRow";
 import { toSearch } from "./search";
 import { useNodeConnection, useNodeRemoval, useNodeTest } from "./useNodeActions";
+import { t } from "../../i18n";
 
 /** A control with the reason it is disabled written under it, so the reason is visible, not only a tooltip. */
 function WithHint({ hint, children }: { hint: string | null; children: ReactNode }) {
@@ -41,7 +42,7 @@ function PrimaryActions({ node, active }: { node: Node; active: boolean }) {
       </WithHint>
       <Button disabled={test.busy} onClick={test.run} className="w-full">
         <Activity size={15} aria-hidden className={test.busy ? "animate-pulse" : undefined} />
-        {test.busy ? "Testing…" : "Test"}
+        {test.busy ? t("Testing…") : t("Test")}
       </Button>
     </div>
   );
@@ -60,14 +61,14 @@ function SecondaryActions({ node, active, menu }: { node: Node; active: boolean;
   const manual = node.subscription_id === null;
   const { onEdit, onClone, onExport } = menu;
   return (
-    <section aria-label="Node actions" className="flex flex-wrap items-start gap-2">
+    <section aria-label={t("Node actions")} className="flex flex-wrap items-start gap-2">
       {onEdit ? (
         <WithHint hint={active ? DISCONNECT_FIRST : null}>
-          <Button size="sm" disabled={active} onClick={() => onEdit(node)}><Pencil size={14} aria-hidden />Edit</Button>
+          <Button size="sm" disabled={active} onClick={() => onEdit(node)}><Pencil size={14} aria-hidden />{t("Edit")}</Button>
         </WithHint>
       ) : null}
-      {onClone ? <Button size="sm" onClick={() => onClone(node)}><CopyPlus size={14} aria-hidden />Clone</Button> : null}
-      {onExport ? <Button size="sm" onClick={() => onExport(node)}><Share2 size={14} aria-hidden />Export</Button> : null}
+      {onClone ? <Button size="sm" onClick={() => onClone(node)}><CopyPlus size={14} aria-hidden />{t("Clone")}</Button> : null}
+      {onExport ? <Button size="sm" onClick={() => onExport(node)}><Share2 size={14} aria-hidden />{t("Export")}</Button> : null}
       {manual ? (
         <WithHint hint={active ? DISCONNECT_FIRST : null}>
           <Button
@@ -78,12 +79,12 @@ function SecondaryActions({ node, active, menu }: { node: Node; active: boolean;
               if ((await removal.deleteNode(node)) && shown.current) void navigate({ to: "/nodes", search: { group: SERVERS } });
             }}
           >
-            <Trash2 size={14} aria-hidden />Delete
+            <Trash2 size={14} aria-hidden />{t("Delete")}
           </Button>
         </WithHint>
       ) : (
         <Button size="sm" disabled={removal.busy} onClick={() => void removal.detachNode(node)}>
-          <Unlink size={14} aria-hidden />Detach
+          <Unlink size={14} aria-hidden />{t("Detach")}
         </Button>
       )}
     </section>
@@ -109,11 +110,11 @@ export function NodeDetailBody({ nodeId, showName, menu = NO_MENU_CALLBACKS }: N
   const node = nodes.data?.find((item) => item.id === nodeId);
 
   if (!node) {
-    if (nodes.isError && nodes.data === undefined) return <ErrorState message="Node did not load" onRetry={() => void nodes.refetch()} />;
+    if (nodes.isError && nodes.data === undefined) return <ErrorState message={t("Node did not load")} onRetry={() => void nodes.refetch()} />;
     if (nodes.data === undefined) return <Skeleton className="h-64" />;
     return (
-      <EmptyState title="Node not found">
-        <Link to="/nodes" className="font-semibold text-t1 underline">Back to Servers</Link>
+      <EmptyState title={t("Node not found")}>
+        <Link to="/nodes" className="font-semibold text-t1 underline">{t("Back to Servers")}</Link>
       </EmptyState>
     );
   }
@@ -121,7 +122,7 @@ export function NodeDetailBody({ nodeId, showName, menu = NO_MENU_CALLBACKS }: N
   const active = status?.activeId === node.id;
   const nodeHealth = health.data?.find((row) => row.node_id === node.id);
   const group = groupOf(node);
-  const groupName = group === SERVERS ? "Servers" : (subs.data?.find((sub) => sub.id === group)?.name ?? `subscription #${group}`);
+  const groupName = group === SERVERS ? t("Servers") : (subs.data?.find((sub) => sub.id === group)?.name ?? t("subscription #{id}", { id: group }));
   const flag = flagEmoji(nodeHealth?.egress_cc);
   const failCount = active ? (nodeHealth?.fail_count ?? 0) : 0;
   const since = status?.activeSince ?? null;
@@ -134,10 +135,10 @@ export function NodeDetailBody({ nodeId, showName, menu = NO_MENU_CALLBACKS }: N
           <Link to="/nodes" search={toSearch({ group, q: "", sort: "pos", dir: "asc" })} className="rounded-full border border-line px-2 py-0.5 font-semibold text-t1 hover:bg-glass-2">
             {groupName}
           </Link>
-          {!showName && flag ? <span aria-label={`egress ${nodeHealth?.egress_cc}`}>{flag}</span> : null}
+          {!showName && flag ? <span aria-label={t("egress {cc}", { cc: nodeHealth?.egress_cc ?? "" })}>{flag}</span> : null}
           {node.stale ? <StaleBadge /> : null}
           {failCount > 0 ? <FailBadge count={failCount} /> : null}
-          <span className="font-mono text-t3">id {node.id}</span>
+          <span className="font-mono text-t3">{t("id {id}", { id: node.id })}</span>
           <span>· {node.protocol === "vless" ? `${node.transport} · ${node.security}` : node.protocol}</span>
         </div>
         {active ? <ActiveLine state={connectedState(status, statusError)} since={since} className="text-xs" /> : null}

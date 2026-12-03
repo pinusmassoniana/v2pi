@@ -3,6 +3,7 @@
 import type { Geo, RouteTest, Routing, RoutingIn, RoutingRuleIn } from "../../api/client";
 import { ipv4Number, ipv4Span, isIPv6Network } from "../../lib/ip";
 import { parseDestination } from "../../lib/routing";
+import { t } from "../../i18n";
 
 // `device` matches the SOURCE — one pinned client — so it overrides every destination rule
 // below it, whatever they say.
@@ -14,14 +15,14 @@ export const DOMAIN_STRATEGIES = ["IPIfNonMatch", "AsIs", "IPOnDemand"] as const
 /** A3: which geo data a geoip/geosite rule reads. "" is the stock files, "ru" runetfreedom's. */
 export const RULE_DATASETS = ["", "ru"] as const;
 export type RuleDataset = (typeof RULE_DATASETS)[number];
-export const DATASET_LABELS: Readonly<Record<RuleDataset, string>> = { "": "stock", ru: "RU lists" };
+export const DATASET_LABELS: Readonly<Record<RuleDataset, string>> = { "": t("stock"), ru: t("RU lists") };
 /** Categories large enough to add about a second to every apply and every xray start. */
 export const SLOW_CATEGORIES: ReadonlySet<string> = new Set(["ru-blocked-all", "refilter"]);
 /** A device rule decides by WHO is asking, so its position is the whole of its meaning. */
 export const DEVICE_ORDER_NOTE =
-  "matches this device whatever the destination; the rules above it are still tried first";
+  t("matches this device whatever the destination; the rules above it are still tried first");
 export const SLOW_CATEGORY_NOTE =
-  "this category is big: it adds about a second to every save and every tunnel restart";
+  t("this category is big: it adds about a second to every save and every tunnel restart");
 export type DomainStrategy = (typeof DOMAIN_STRATEGIES)[number];
 
 /** backend _MAX_RULES and _MAX_FIELD (value and label). */
@@ -34,26 +35,26 @@ export const GEO_TOKENS = ["ru", "cn", "private", "category-ru", "category-ads-a
 export const GEO_TOKENS_RU = ["ru-blocked", "ru-blocked-all", "refilter", "youtube", "discord", "telegram"] as const;
 
 export const VALUE_PLACEHOLDERS: Readonly<Record<RuleType, string>> = {
-  geoip: "ru | private | cn (comma-sep ok)",
+  geoip: t("ru | private | cn (comma-sep ok)"),
   geosite: "category-ads-all",
   domain: "example.com, domain:ya.ru",
   ip: "1.2.3.0/24, 10.0.0.0/8",
   port: "443 | 1000-2000 | 80,443",
-  device: "192.168.50.123 (a pinned device)",
+  device: t("192.168.50.123 (a pinned device)"),
 };
 
-export const RULES_FOOTNOTE = "DNS / QUIC / stats rules are injected automatically when those features are enabled.";
-export const NO_RULES = "no rules, all traffic follows the default action";
-export const BLOCK_DEFAULT_CONFIRM = "Default action is BLOCK. All non-matching traffic from the segment will be dropped. Continue?";
-export const RESET_CONFIRM = "Reset to the default ruleset (no rules, default = proxy)?";
-export const DISCARD_STAGED_CONFIRM = "Discard staged rules?";
-export const TESTER_SUBTITLE = "how would this host/port be routed? (literal rules only, geo is not evaluated locally)";
+export const RULES_FOOTNOTE = t("DNS / QUIC / stats rules are injected automatically when those features are enabled.");
+export const NO_RULES = t("no rules, all traffic follows the default action");
+export const BLOCK_DEFAULT_CONFIRM = t("Default action is BLOCK. All non-matching traffic from the segment will be dropped. Continue?");
+export const RESET_CONFIRM = t("Reset to the default ruleset (no rules, default = proxy)?");
+export const DISCARD_STAGED_CONFIRM = t("Discard staged rules?");
+export const TESTER_SUBTITLE = t("how would this host/port be routed? (literal rules only, geo is not evaluated locally)");
 /** A5: the card now has two answers, and the header says which is which. */
-export const LIVE_SUBTITLE = "staged rules · or ask the running tunnel";
+export const LIVE_SUBTITLE = t("staged rules · or ask the running tunnel");
 export const LIVE_DISAGREES =
-  "the live answer differs from the staged one; these edits are not applied yet";
+  t("the live answer differs from the staged one; these edits are not applied yet");
 export const TESTER_PLACEHOLDER = "example.com  |  1.2.3.4  |  1.2.3.4:443";
-export const IPV6_NOT_EVALUATED = "IPv6 preview is not evaluated locally. Validate/Save uses Xray's matcher.";
+export const IPV6_NOT_EVALUATED = t("IPv6 preview is not evaluated locally. Validate/Save uses Xray's matcher.");
 
 /** One editable rule. `key` is the client's stable row key; `id` the server's, null until the row is saved. */
 export interface RuleRow {
@@ -162,7 +163,7 @@ export function changeCount(base: StagedRouting, current: StagedRouting): number
 
 /** "STAGED · 1 change" / "STAGED · 3 changes". */
 export function changesLabel(count: number): string {
-  return `${count} change${count === 1 ? "" : "s"}`;
+  return t("{n} {n|change|changes}", { n: count });
 }
 
 /**
@@ -199,8 +200,10 @@ export function datasetInstalled(geo: Geo | undefined, dataset: string): boolean
 /** Said before staging a preset whose data the gateway does not have: the rules would save and
  *  then refuse to apply, which is a worse way to find out. */
 export function missingDatasetConfirm(dataset: string): string {
-  return `This preset needs the ${DATASET_LABELS[dataset as RuleDataset] ?? dataset} geo data, which is not installed. `
-    + "Install it on System › Panel › Geo data first, or stage the rules now and save them after.";
+  return t(
+    "This preset needs the {dataset} geo data, which is not installed. Install it on System › Panel › Geo data first, or stage the rules now and save them after.",
+    { dataset: DATASET_LABELS[dataset as RuleDataset] ?? dataset },
+  );
 }
 
 /** A geo rule's dataset; anything else carries literals, so its dataset is always the empty one. */
@@ -268,7 +271,7 @@ export function isPrivateIPv4(text: string): boolean {
 }
 
 /** Why a private range with an action other than direct can never fire. */
-export const SHADOWED_BY_PRIVATE = "the built-in private → direct rule is matched first, so only direct works";
+export const SHADOWED_BY_PRIVATE = t("the built-in private → direct rule is matched first, so only direct works");
 
 /**
  * The backend's structural checks on one rule, for an inline hint under its value; null when it passes. The gateway
@@ -276,18 +279,18 @@ export const SHADOWED_BY_PRIVATE = "the built-in private → direct rule is matc
  */
 export function validateRuleRow(row: Pick<RuleRow, "type" | "value" | "action">): string | null {
   const tokens = ruleTokens(row.value);
-  if (tokens.length === 0) return "value required";
+  if (tokens.length === 0) return t("value required");
   if (row.type === "port") {
     for (const token of tokens) {
       const match = /^(\d{1,5})(?:-(\d{1,5}))?$/.exec(token);
       const low = match ? Number(match[1]) : 0;
       const high = match?.[2] !== undefined ? Number(match[2]) : low;
-      if (!match || low < 1 || high > 65535 || low > high) return `bad port "${token}", use 443, 1000-2000 or 80,443 within 1–65535`;
+      if (!match || low < 1 || high > 65535 || low > high) return t('bad port "{token}", use 443, 1000-2000 or 80,443 within 1–65535', { token });
     }
   }
   if (row.type === "ip") {
     for (const token of tokens) {
-      if (ipv4Span(token) === null && !isIPv6Network(token)) return `bad ip/cidr "${token}"`;
+      if (ipv4Span(token) === null && !isIPv6Network(token)) return t('bad ip/cidr "{token}"', { token });
     }
   }
   if (row.type === "device") {
@@ -295,24 +298,28 @@ export function validateRuleRow(row: Pick<RuleRow, "type" | "value" | "action">)
       // A client's IPv6 address is SLAAC/privacy — it rotates by itself, so a rule on one would
       // match until the device changed it and then quietly stop. The gateway refuses it too.
       if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(token) || ipv4Span(token) === null) {
-        return `"${token}" is not an IPv4 address, a device rule matches the client's IPv4 only`;
+        return t('"{token}" is not an IPv4 address, a device rule matches the client\'s IPv4 only', { token });
       }
     }
   }
   if (row.action !== "direct") {
     if (row.type === "ip") {
       const privateToken = tokens.find((token) => isPrivateIPv4(token));
-      if (privateToken) return `"${privateToken}" is a private range, ${SHADOWED_BY_PRIVATE}`;
+      if (privateToken) {
+        return t('"{token}" is a private range, the built-in private → direct rule is matched first, so only direct works', { token: privateToken });
+      }
     }
-    if (row.type === "geoip" && tokens.some((token) => token.toLowerCase() === "private")) return `geoip:private, ${SHADOWED_BY_PRIVATE}`;
+    if (row.type === "geoip" && tokens.some((token) => token.toLowerCase() === "private")) return t("geoip:private, the built-in private → direct rule is matched first, so only direct works");
   }
   return null;
 }
 
 /** What the live answer is worth saying out loud: what was asked, and as whom. */
 export function liveOutcome(live: Pick<RouteTest, "host" | "port" | "network" | "source_ip">): string {
-  const asDevice = live.source_ip ? ` as ${live.source_ip}` : "";
-  return `(live · ${live.host}:${live.port} ${live.network}${asDevice})`;
+  const vars = { host: live.host, port: live.port, network: live.network };
+  return live.source_ip
+    ? t("(live · {host}:{port} {network} as {source})", { ...vars, source: live.source_ip })
+    : t("(live · {host}:{port} {network})", vars);
 }
 
 /** R8b: the rule the tester offers to stage for what was just tested — a literal, never a guess
@@ -422,7 +429,7 @@ export function testDestination(input: string, state: StagedRouting): TesterResu
   if (parsed.ipv6) return { action: null, detail: IPV6_NOT_EVALUATED };
   const { host, port } = parsed;
   const address = ipv4Number(host);
-  if (address !== null && isPrivateIPv4(host)) return { action: "direct", detail: "(private range, always matched first)" };
+  if (address !== null && isPrivateIPv4(host)) return { action: "direct", detail: t("(private range, always matched first)") };
   let skippedGeo = false;
   for (const row of state.rows) {
     if (!row.enabled || !row.value.trim()) continue;
@@ -454,8 +461,12 @@ export function testDestination(input: string, state: StagedRouting): TesterResu
       continue;
     }
     if (hit) {
-      return { action: row.action, detail: `(matched ${row.type} "${row.value.trim()}"${row.label ? ` · ${row.label}` : ""})` };
+      const vars = { type: row.type, value: row.value.trim() };
+      return {
+        action: row.action,
+        detail: row.label ? t('(matched {type} "{value}" · {label})', { ...vars, label: row.label }) : t('(matched {type} "{value}")', vars),
+      };
     }
   }
-  return { action: state.defaultAction, detail: `(default${skippedGeo ? " · geo rules not evaluated locally" : ""})` };
+  return { action: state.defaultAction, detail: skippedGeo ? t("(default · geo rules not evaluated locally)") : t("(default)") };
 }

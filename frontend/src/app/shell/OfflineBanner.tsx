@@ -3,6 +3,7 @@ import { useCallback, useRef, useSyncExternalStore } from "react";
 import { ApiError } from "../../api/client";
 import { CONNECTION_WRITE, useConnectionBusy } from "../../api/invalidation";
 import { queries } from "../../api/keys";
+import { t } from "../../i18n";
 
 /**
  * ms timestamp of the last time a connection write (CONNECTION_WRITE) left "pending" on this client: settled
@@ -53,7 +54,7 @@ export function OfflineBanner() {
   return (
     <div role="status" aria-live="polite" className="flex items-center gap-2 border-b border-bad/40 bg-bad/15 px-4 py-2 text-xs font-medium text-t1 md:px-5">
       <span aria-hidden className="size-2 rounded-full bg-bad" />
-      Can't reach the panel, {since ? `showing data from ${since}` : "no data loaded yet"}. Retrying…
+      {since ? t("Can't reach the panel, showing data from {time}. Retrying…", { time: since }) : t("Can't reach the panel, no data loaded yet. Retrying…")}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { cn } from "../../lib/cn";
 import { TINT } from "./Chip";
 import type { EventLevel } from "./types";
+import { t } from "../../i18n";
 
 export interface EventFeedItem {
   key: string;
@@ -19,7 +20,7 @@ const LEVEL: Record<EventLevel, string> = {
 };
 
 /** A tail of gateway events: time, level, what happened. */
-export function EventFeed({ items, empty = "No recent events.", label = "Recent events" }: { items: readonly EventFeedItem[]; empty?: string; label?: string }) {
+export function EventFeed({ items, empty = t("No recent events."), label = t("Recent events") }: { items: readonly EventFeedItem[]; empty?: string; label?: string }) {
   if (items.length === 0) return <p className="py-2 text-sm text-t3">{empty}</p>;
   return (
     <ol aria-label={label} className="flex flex-col">

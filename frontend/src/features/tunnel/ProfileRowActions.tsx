@@ -6,9 +6,10 @@ import {
 } from "../../components/ui/DropdownMenu";
 import { cn } from "../../lib/cn";
 import type { ProfileRowCallbacks } from "./useProfileActions";
+import { t } from "../../i18n";
 
-export const APPLY_TITLE = "Apply to the active node and re-apply now";
-export const NO_ACTIVE_NODE_HINT = "No active node. Connect one to apply a profile live.";
+export const APPLY_TITLE = t("Apply to the active node and re-apply now");
+export const NO_ACTIVE_NODE_HINT = t("No active node. Connect one to apply a profile live.");
 
 /** What disables row actions: any profile write, a connection write (for those that move the tunnel), no active node. */
 export interface ProfileActionState {
@@ -27,10 +28,10 @@ export function ProfileRowActions({ profile, actions, busy, connectionBusy, hasA
   const live = busy || connectionBusy;
   return (
     <div className="flex items-center justify-end gap-1">
-      <Button size="icon" variant="ghost" className="size-8" title="Edit" aria-label={`Edit ${profile.name}`} disabled={busy} onClick={() => actions.onEdit(profile)}>
+      <Button size="icon" variant="ghost" className="size-8" title={t("Edit")} aria-label={t("Edit {name}", { name: profile.name })} disabled={busy} onClick={() => actions.onEdit(profile)}>
         <Pencil size={15} aria-hidden />
       </Button>
-      <Button size="icon" variant="ghost" className="size-8" title="Clone" aria-label={`Clone ${profile.name}`} disabled={busy} onClick={() => actions.onClone(profile)}>
+      <Button size="icon" variant="ghost" className="size-8" title={t("Clone")} aria-label={t("Clone {name}", { name: profile.name })} disabled={busy} onClick={() => actions.onClone(profile)}>
         <Copy size={15} aria-hidden />
       </Button>
       <Button
@@ -38,7 +39,7 @@ export function ProfileRowActions({ profile, actions, busy, connectionBusy, hasA
         variant="ghost"
         className="size-8 text-g1 hover:text-g1"
         title={hasActiveNode ? APPLY_TITLE : NO_ACTIVE_NODE_HINT}
-        aria-label={`Apply ${profile.name} to the active node`}
+        aria-label={t("Apply {name} to the active node", { name: profile.name })}
         disabled={live || !hasActiveNode}
         onClick={() => actions.onApply(profile)}
       >
@@ -47,7 +48,7 @@ export function ProfileRowActions({ profile, actions, busy, connectionBusy, hasA
       {profile.is_default ? (
         <span aria-hidden className="size-8" />
       ) : (
-        <Button size="icon" variant="ghost" className="size-8" title="Make default" aria-label={`Make ${profile.name} the default`} disabled={live} onClick={() => actions.onMakeDefault(profile)}>
+        <Button size="icon" variant="ghost" className="size-8" title={t("Make default")} aria-label={t("Make {name} the default", { name: profile.name })} disabled={live} onClick={() => actions.onMakeDefault(profile)}>
           <Star size={15} aria-hidden />
         </Button>
       )}
@@ -58,8 +59,8 @@ export function ProfileRowActions({ profile, actions, busy, connectionBusy, hasA
           size="icon"
           variant="ghost"
           className="size-8 text-bad hover:text-bad"
-          title="Delete"
-          aria-label={`Delete ${profile.name}`}
+          title={t("Delete")}
+          aria-label={t("Delete {name}", { name: profile.name })}
           disabled={busy || (profile.is_active && connectionBusy)}
           onClick={() => actions.onDelete(profile)}
         >
@@ -80,31 +81,31 @@ export function ProfileCardActions({ profile, actions, busy, connectionBusy, has
         size="sm"
         className={cn("text-g1")}
         title={hasActiveNode ? APPLY_TITLE : NO_ACTIVE_NODE_HINT}
-        aria-label={`Apply ${profile.name} to the active node`}
+        aria-label={t("Apply {name} to the active node", { name: profile.name })}
         disabled={live || !hasActiveNode}
         onClick={() => actions.onApply(profile)}
       >
-        <Zap size={14} aria-hidden />Apply
+        <Zap size={14} aria-hidden />{t("Apply")}
       </Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button size="icon" variant="ghost" className="size-9" aria-label={`More actions for ${profile.name}`}>
+          <Button size="icon" variant="ghost" className="size-9" aria-label={t("More actions for {name}", { name: profile.name })}>
             <Ellipsis size={16} aria-hidden />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent onCloseAutoFocus={onCloseAutoFocus}>
-          <DropdownMenuItem disabled={busy} onSelect={() => after(() => actions.onEdit(profile))}><Pencil size={14} aria-hidden />Edit</DropdownMenuItem>
-          <DropdownMenuItem disabled={busy} onSelect={() => after(() => actions.onClone(profile))}><Copy size={14} aria-hidden />Clone</DropdownMenuItem>
+          <DropdownMenuItem disabled={busy} onSelect={() => after(() => actions.onEdit(profile))}><Pencil size={14} aria-hidden />{t("Edit")}</DropdownMenuItem>
+          <DropdownMenuItem disabled={busy} onSelect={() => after(() => actions.onClone(profile))}><Copy size={14} aria-hidden />{t("Clone")}</DropdownMenuItem>
           {profile.is_default ? null : (
             <>
-              <DropdownMenuItem disabled={live} onSelect={() => after(() => actions.onMakeDefault(profile))}><Star size={14} aria-hidden />Make default</DropdownMenuItem>
+              <DropdownMenuItem disabled={live} onSelect={() => after(() => actions.onMakeDefault(profile))}><Star size={14} aria-hidden />{t("Make default")}</DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 disabled={busy || (profile.is_active && connectionBusy)}
                 onSelect={() => after(() => actions.onDelete(profile))}
                 className="text-bad"
               >
-                <Trash2 size={14} aria-hidden />Delete…
+                <Trash2 size={14} aria-hidden />{t("Delete…")}
               </DropdownMenuItem>
             </>
           )}

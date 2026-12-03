@@ -12,21 +12,22 @@ import { Toggle } from "../../components/ui/Toggle";
 import { notifyError, notifyWarn } from "../../components/ui/Toaster";
 import { confirmTunnelStart } from "../../lib/tunnelStart";
 import { NO_ANSWER } from "../gateway/networkForm";
+import { t } from "../../i18n";
 
 type SubsSetting = "tunneled_fetch" | "subs_auto_switch";
 
 const ROWS: readonly { key: SubsSetting; label: string; text: string; note: string }[] = [
   {
     key: "tunneled_fetch",
-    label: "Fetch subscriptions through the tunnel",
-    text: "Refresh and dry-run go through the active node.",
-    note: "applies live",
+    label: t("Fetch subscriptions through the tunnel"),
+    text: t("Refresh and dry-run go through the active node."),
+    note: t("applies live"),
   },
   {
     key: "subs_auto_switch",
-    label: "Subscription auto-switch",
-    text: "Let a scheduled subscription refresh replace the active node on its own, with no operator action, when the one you're on drops out of the feed.",
-    note: "never switches to weaker security; off keeps switching manual",
+    label: t("Subscription auto-switch"),
+    text: t("Let a scheduled subscription refresh replace the active node on its own, with no operator action, when the one you're on drops out of the feed."),
+    note: t("never switches to weaker security; off keeps switching manual"),
   },
 ];
 
@@ -63,7 +64,7 @@ export function SubsSettingsCard({ className }: { className?: string }) {
   const failed = (error: Error) => {
     // The rollback is a best guess from this write's own snapshot; re-read the gateway's actual value too.
     void queryClient.invalidateQueries({ queryKey: keys.settings });
-    notifyError(error, "setting was not saved");
+    notifyError(error, t("setting was not saved"));
   };
 
   const tunneled = useMutation({
@@ -110,10 +111,10 @@ export function SubsSettingsCard({ className }: { className?: string }) {
     tunneled.mutate({ key, on });
   }
 
-  const fallback = cardFallback([settings], "Subscription settings did not load", "h-24");
+  const fallback = cardFallback([settings], t("Subscription settings did not load"), "h-24");
   return (
-    <GlassCard aria-label="Subscription fetching" className={className}>
-      <CardHeader title="Subscription fetching" detail="global settings" />
+    <GlassCard aria-label={t("Subscription fetching")} className={className}>
+      <CardHeader title={t("Subscription fetching")} detail={t("global settings")} />
       {fallback ?? (
         <ul className="flex flex-col divide-y divide-line">
           {ROWS.map((row) => (

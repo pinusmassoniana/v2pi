@@ -2,6 +2,7 @@
 // after a restore answered. Pure and unit-tested; nothing here fetches, caches or keeps a document.
 import type { ApiError, BackupFile, RestoreResult } from "../../api/client";
 import { fmtBytes } from "../../lib/format";
+import { t } from "../../i18n";
 
 /** `/api/restore`'s body limit (app.py RESTORE_BODY_LIMIT). The middleware refuses above it before auth, and still audits. */
 export const MAX_RESTORE_BYTES = 2 * 1024 * 1024;
@@ -39,10 +40,15 @@ export function backupPreChecks(text: string, size: number): PreCheck[] {
   const isObject = value !== null && typeof value === "object" && !Array.isArray(value);
   const underCap = size <= MAX_RESTORE_BYTES;
   return [
-    { ok: value !== undefined, label: "parses as JSON" },
-    { ok: isObject, label: "an object, not an array" },
-    { ok: isObject && "schema_version" in (value as object), label: "carries a schema_version" },
-    { ok: underCap, label: `${fmtBytes(size)}, ${underCap ? "under" : "over"} the 2 MB the gateway accepts` },
+    { ok: value !== undefined, label: t("parses as JSON") },
+    { ok: isObject, label: t("an object, not an array") },
+    { ok: isObject && "schema_version" in (value as object), label: t("carries a schema_version") },
+    {
+      ok: underCap,
+      label: underCap
+        ? t("{size}, under the 2 MB the gateway accepts", { size: fmtBytes(size) })
+        : t("{size}, over the 2 MB the gateway accepts", { size: fmtBytes(size) }),
+    },
   ];
 }
 
@@ -50,9 +56,14 @@ export function backupPreChecks(text: string, size: number): PreCheck[] {
 export function condensedBackupChecks(text: string, size: number): PreCheck[] {
   const [json, object, schema, cap] = backupPreChecks(text, size) as [PreCheck, PreCheck, PreCheck, PreCheck];
   return [
-    { ok: json.ok && object.ok, label: "parses as JSON, and is an object" },
+    { ok: json.ok && object.ok, label: t("parses as JSON, and is an object") },
     schema,
-    { ok: cap.ok, label: `${fmtBytes(size)}, ${cap.ok ? "under" : "over"} the 2 MB limit` },
+    {
+      ok: cap.ok,
+      label: cap.ok
+        ? t("{size}, under the 2 MB limit", { size: fmtBytes(size) })
+        : t("{size}, over the 2 MB limit", { size: fmtBytes(size) }),
+    },
   ];
 }
 
@@ -64,19 +75,19 @@ export function checksPass(checks: readonly PreCheck[]): boolean {
 export function fileTooLarge(size: number): { title: string; text: string } | null {
   if (size <= MAX_RESTORE_BYTES) return null;
   return {
-    title: "That file is larger than 2 MB",
-    text: "the gateway refuses it before it even looks at your session. Export a fresh backup instead of editing an old one.",
+    title: t("That file is larger than 2 MB"),
+    text: t("the gateway refuses it before it even looks at your session. Export a fresh backup instead of editing an old one."),
   };
 }
 
 /** The contract's sentence: what a restore replaces, and what it leaves alone. Shared by the desktop confirm and the phone sheet, so the two can never drift apart. */
-export const RESTORE_SENTENCE =
-  "Restore replaces every node, subscription, anti-DPI profile, routing rule and panel setting with the ones in this " +
-  "file, and disconnects the gateway. The Reality private key and the remote-access client list are not restored.";
+export const RESTORE_SENTENCE = t(
+  "Restore replaces every node, subscription, anti-DPI profile, routing rule and panel setting with the ones in this file, and disconnects the gateway. The Reality private key and the remote-access client list are not restored.",
+);
 
 /** The contract's sentence, then which file it means. Rendered with the line break by the confirm dialog. */
 export function restoreConfirm(filename: string, size: number): string {
-  return `${RESTORE_SENTENCE} Continue?\n\n${filename} · ${fmtBytes(size)}`;
+  return `${RESTORE_SENTENCE} ${t("Continue?")}\n\n${filename} · ${fmtBytes(size)}`;
 }
 
 export interface RestoredMessage {
@@ -88,16 +99,28 @@ export interface RestoredMessage {
 /** What a successful restore says. Always names the disconnection: the gateway is down even though nothing failed. */
 export function restoredMessage(result: RestoreResult): RestoredMessage {
   const { nodes, subscriptions, profiles, routing_rules: rules, rw_disabled: disabled } = result.restored;
-  const message =
-    `restored ${nodes} nodes, ${subscriptions} subscriptions, ${profiles} profiles, ${rules} routing rules. ` +
-    "The gateway is disconnected; connect a node when you are ready";
-  if (!disabled) return { message, tone: "ok" };
-  return { message: `${message} · remote access was turned off: ${disabled}`, tone: "warn" };
+  const counts = { nodes, subscriptions, profiles, rules };
+  if (!disabled) {
+    return {
+      message: t(
+        "restored {nodes} nodes, {subscriptions} subscriptions, {profiles} profiles, {rules} routing rules. The gateway is disconnected; connect a node when you are ready",
+        counts,
+      ),
+      tone: "ok",
+    };
+  }
+  return {
+    message: t(
+      "restored {nodes} nodes, {subscriptions} subscriptions, {profiles} profiles, {rules} routing rules. The gateway is disconnected; connect a node when you are ready · remote access was turned off: {disabled}",
+      { ...counts, disabled },
+    ),
+    tone: "warn",
+  };
 }
 
 /** The persistent line, not a toast: no route reads a snapshot back, so the path is all the operator gets. */
 export function snapshotNote(result: RestoreResult): string {
-  return `A copy of what this replaced was saved on the gateway at ${result.pre_restore_snapshot}.`;
+  return t("A copy of what this replaced was saved on the gateway at {path}.", { path: result.pre_restore_snapshot });
 }
 
 /**
@@ -106,7 +129,7 @@ export function snapshotNote(result: RestoreResult): string {
  */
 export function backupFailedMessage(error: unknown): string {
   const detail = error instanceof Error ? error.message : "";
-  return detail ? `backup failed, ${detail}` : "backup failed";
+  return detail ? t("backup failed, {error}", { error: detail }) : t("backup failed");
 }
 
 /**
@@ -138,25 +161,26 @@ export interface RestoreRefusal {
 export function restoreRefusedMessage(error: ApiError): RestoreRefusal {
   if (error.status === 502) {
     return {
-      message: `not restored, the gateway could not apply it: ${error.message}`,
+      message: t("not restored, the gateway could not apply it: {error}", { error: error.message }),
       sticky: error.message.includes("recovery:"),
     };
   }
-  return { message: `not restored, ${refusalDetail(error.message)}`, sticky: false };
+  return { message: t("not restored, {error}", { error: refusalDetail(error.message) }), sticky: false };
 }
 
 
 // --- A8: the documents the gateway already holds ---
 
 /** What each kind of stored document is, in words: the daily job's copy, or a restore's safety copy. */
-export const KIND_LABEL = { auto: "daily copy", "pre-restore": "taken before a restore" } as const;
+export const KIND_LABEL = { auto: t("daily copy"), "pre-restore": t("taken before a restore") } as const;
 
-export const STORED_NOTE =
-  "The gateway keeps the newest 7 daily copies and the newest 10 pre-restore snapshots. They live on the box. "
-  + "Download one to have a copy that survives it.";
+export const STORED_NOTE = t(
+  "The gateway keeps the newest 7 daily copies and the newest 10 pre-restore snapshots. They live on the box. Download one to have a copy that survives it.",
+);
 
-export const NO_STORED =
-  "Nothing yet. A copy lands here when the daily job runs or when a restore saves what it is replacing.";
+export const NO_STORED = t(
+  "Nothing yet. A copy lands here when the daily job runs or when a restore saves what it is replacing.",
+);
 
 /** The stamp in a document's name, as a line a person reads. */
 export function backupWhen(createdAt: number): string {
@@ -171,6 +195,8 @@ export function newestPreRestore(files: readonly BackupFile[]): BackupFile | nul
 
 /** The question before an undo — it names what is being put back, because it replaces everything again. */
 export function undoConfirm(file: BackupFile): string {
-  return `Put the configuration back to the copy saved ${backupWhen(file.created_at)}, before the last restore? `
-    + "This replaces everything again and leaves the gateway disconnected. A copy of what it replaces is saved first.";
+  return t(
+    "Put the configuration back to the copy saved {when}, before the last restore? This replaces everything again and leaves the gateway disconnected. A copy of what it replaces is saved first.",
+    { when: backupWhen(file.created_at) },
+  );
 }

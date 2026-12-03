@@ -2,18 +2,19 @@
 // Pure and unit-tested. The created secret itself never comes near this module — it exists only in component state.
 import { z } from "zod";
 import type { ApiToken, ApiTokenScope } from "../../api/client";
+import { t } from "../../i18n";
 
 /** `TokenCreateIn`: name 1–64, scope one of three, expires_at an int ≥ 1 or omitted (api/schemas.py). */
 export const MAX_TOKEN_NAME = 64;
-export const NAME_REQUIRED = "a name for this token";
-export const NAME_TOO_LONG = `at most ${MAX_TOKEN_NAME} characters`;
+export const NAME_REQUIRED = t("a name for this token");
+export const NAME_TOO_LONG = t("at most {n} characters", { n: MAX_TOKEN_NAME });
 
 export const TOKEN_SCOPES = ["monitor", "read", "readwrite"] as const satisfies readonly ApiTokenScope[];
 export const EXPIRY_CHOICES = ["never", "30d", "90d", "1y"] as const;
 export type ExpiryChoice = (typeof EXPIRY_CHOICES)[number];
 
 const EXPIRY_DAYS: Record<ExpiryChoice, number> = { never: 0, "30d": 30, "90d": 90, "1y": 365 };
-export const EXPIRY_LABELS: Record<ExpiryChoice, string> = { never: "never", "30d": "30 days", "90d": "90 days", "1y": "1 year" };
+export const EXPIRY_LABELS: Record<ExpiryChoice, string> = { never: t("never"), "30d": t("30 days"), "90d": t("90 days"), "1y": t("1 year") };
 
 export interface TokenFormValues {
   name: string;
@@ -41,8 +42,8 @@ export function expiresAt(choice: ExpiryChoice, nowMs: number): number | undefin
 /** The helper under the Expires control: it is a timestamp, and this is the date it works out to. */
 export function expiryHelper(choice: ExpiryChoice, nowMs: number): string {
   const at = expiresAt(choice, nowMs);
-  if (at === undefined) return "sent as a timestamp · never expires";
-  return `sent as a timestamp · ${localDate(at)}`;
+  if (at === undefined) return t("sent as a timestamp · never expires");
+  return t("sent as a timestamp · {date}", { date: localDate(at) });
 }
 
 /** A date in the browser's own zone, which is the only clock the operator can check this against. */
@@ -61,15 +62,15 @@ export function localDateTime(epochSec: number): string {
 
 /** How a row's Expires column reads: "never" is literal, and a near expiry earns a badge beside the date. */
 export function expiryLabel(expiresAtSec: number | null | undefined): string {
-  return expiresAtSec ? localDate(expiresAtSec) : "never";
+  return expiresAtSec ? localDate(expiresAtSec) : t("never");
 }
 
 /** "in ‹n› d" while the expiry is inside 30 days; "expired" once it has passed; nothing otherwise. */
 export function expiryBadge(expiresAtSec: number | null | undefined, nowSec: number): string | null {
   if (!expiresAtSec) return null;
   const days = Math.ceil((expiresAtSec - nowSec) / 86_400);
-  if (days <= 0) return "expired";
-  return days <= 30 ? `in ${days} d` : null;
+  if (days <= 0) return t("expired");
+  return days <= 30 ? t("in {n} d", { n: days }) : null;
 }
 
 /**
@@ -90,16 +91,16 @@ export interface ScopeCopy {
 
 export const SCOPE_COPY: readonly ScopeCopy[] = [
   {
-    scope: "monitor", label: "monitor", lead: "Status and traffic history only.",
-    body: "/api/status, /api/traffic/history, /api/node-health, /api/network. Every other path answers 403. For a dashboard or an uptime check. Refused on every screen in System.",
+    scope: "monitor", label: "monitor", lead: t("Status and traffic history only."),
+    body: t("/api/status, /api/traffic/history, /api/node-health, /api/network. Every other path answers 403. For a dashboard or an uptime check. Refused on every screen in System."),
   },
   {
-    scope: "read", label: "read", lead: "Every GET, including the backup.",
-    body: "It can pull the whole configuration: subscription URLs, node uuids, Reality keys. Not a “safe” scope.",
+    scope: "read", label: "read", lead: t("Every GET, including the backup."),
+    body: t("It can pull the whole configuration: subscription URLs, node uuids, Reality keys. Not a “safe” scope."),
   },
   {
-    scope: "readwrite", label: "read/write", lead: "Every GET plus every mutation, with no CSRF header.",
-    body: "Full control of the gateway. Issue one only for something that has to change the configuration.",
+    scope: "readwrite", label: "read/write", lead: t("Every GET plus every mutation, with no CSRF header."),
+    body: t("Full control of the gateway. Issue one only for something that has to change the configuration."),
   },
 ];
 
@@ -109,19 +110,19 @@ export function scopeLabel(scope: ApiTokenScope): string {
 
 /** Asked before a revocation. Unchanged from the Svelte panel — it was already right. */
 export function revokeConfirm(token: Pick<ApiToken, "name">): string {
-  return `Revoke token “${token.name}”? Anything using it stops working immediately.`;
+  return t("Revoke token “{name}”? Anything using it stops working immediately.", { name: token.name });
 }
 
 export function tokenCreatedMessage(name: string): string {
-  return `token “${name}” created`;
+  return t("token “{name}” created", { name });
 }
 
 export function tokenRevokedMessage(name: string): string {
-  return `token “${name}” revoked`;
+  return t("token “{name}” revoked", { name });
 }
 
 /** A second revoke answers 404, which is not a failure: the row was already gone. */
-export const ALREADY_GONE = "that token is already gone";
+export const ALREADY_GONE = t("that token is already gone");
 
 /** Refused while the one-time secret is still on screen — clearing it is the only way to see it again. */
-export const FINISH_COPYING = "Finish copying the visible token first.";
+export const FINISH_COPYING = t("Finish copying the visible token first.");

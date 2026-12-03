@@ -4,6 +4,7 @@ import { ConnectedFor } from "./ConnectedFor";
 import { PATH_GEOMETRY, lineBaseline, pillHeight, pillWidth, type PathLayout, type PillBox } from "./pathGeometry";
 import { useSvgId } from "./svgId";
 import type { NodeSlot, OutboundRates, PathLeg, Tone } from "./types";
+import { t } from "../../i18n";
 
 export interface ConnectionPathProps {
   /** The drawing's accessible name (pathLabel). */
@@ -49,6 +50,9 @@ const tint = (color: string) => `color-mix(in srgb, ${color} 12%, var(--bg))`;
 const JOIN = "\u00a0\u00a0";
 
 // Motion only while something moves; under reduced motion the flow stands still and the alarm ring shows, faded.
+// The kill-switch state is an enum compared in code (the lock icon); only its text is translated.
+const KILL_TEXT: Record<ConnectionPathProps["killSwitch"]["label"], string> = { ARMED: t("ARMED"), OPEN: t("OPEN"), UNKNOWN: t("UNKNOWN") };
+
 const FLOW = "motion-reduce:animate-none";
 const ALARM = "origin-center [transform-box:fill-box] animate-[path-alarm_1.8s_ease-out_infinite] motion-reduce:animate-none motion-reduce:opacity-45";
 
@@ -216,7 +220,7 @@ function PathDrawing({ layout, className, node, nodeFlag, rates, tunnelLines, di
         </linearGradient>
       </defs>
       <text x={g.directLabel.x} y={g.directLabel.y} textAnchor="middle" fontSize={g.directLabel.size} fontWeight={600} style={{ fill: "var(--t3)" }}>
-        direct · by routing rules
+        {t("direct · by routing rules")}
       </text>
       <path
         data-direct={direct}
@@ -274,7 +278,7 @@ function Uplink({ label, up }: { label: string; up: boolean | null }) {
   else if (up === false) glyph = <span aria-hidden className="font-extrabold text-bad">✗</span>;
   return (
     <span className="whitespace-nowrap">
-      {label} {glyph}<span className="sr-only">{up === true ? "up" : up === false ? "down" : "unknown"}</span>
+      {label} {glyph}<span className="sr-only">{up === true ? t("up") : up === false ? t("down") : t("unknown")}</span>
     </span>
   );
 }
@@ -298,18 +302,18 @@ export function ConnectionPath(props: ConnectionPathProps) {
       {/* grid-cols-4: column i is centred at (2i + 1) / 8 of the width, exactly under point i in both drawings. */}
       <div data-stats className="mt-1.5 grid grid-cols-4 text-center">
         <div className={COLUMN}>
-          <div className={TITLE}>Devices</div>
+          <div className={TITLE}>{t("Devices")}</div>
           <div className={BIG}>
-            {clients ?? "—"}<span className="text-caption font-semibold tracking-normal text-t3">clients</span>
+            {clients ?? "—"}<span className="text-caption font-semibold tracking-normal text-t3">{t("clients")}</span>
           </div>
-          <div className={SMALL}>pool {poolSize ?? "—"}</div>
+          <div className={SMALL}>{t("pool {size}", { size: poolSize ?? "—" })}</div>
         </div>
         <div className={COLUMN}>
-          <div className={TITLE}>Gateway</div>
+          <div className={TITLE}>{t("Gateway")}</div>
           <div className={BIG_MONO} title={gatewayIp ?? undefined}>{gatewayIp ?? "—"}</div>
           <div className={SMALL_MONO}>{gatewayIface ?? "—"}</div>
           <div className={SMALL}>
-            <span className={INLINE_KEY}>kill-switch</span> <b className={cn("text-2xs font-bold tracking-wide @max-3xs:text-[9px] @max-3xs:tracking-normal", TONE_TEXT[killSwitch.tone])}>{killSwitch.label}</b>
+            <span className={INLINE_KEY}>kill-switch</span> <b className={cn("text-2xs font-bold tracking-wide @max-3xs:text-[9px] @max-3xs:tracking-normal", TONE_TEXT[killSwitch.tone])}>{KILL_TEXT[killSwitch.label]}</b>
           </div>
         </div>
         <div data-live data-dim={dim || undefined} className={COLUMN}>
@@ -323,18 +327,18 @@ export function ConnectionPath(props: ConnectionPathProps) {
             {node.note ? <small className="text-2xs font-semibold">{node.note}</small> : null}
           </Pill>
           <div className={SMALL}>
-            <span className={INLINE_KEY}>connected</span> <ConnectedFor since={connectedSince} />
+            <span className={INLINE_KEY}>{t("connected")}</span> <ConnectedFor since={connectedSince} />
           </div>
           <div className={cn("flex min-w-0 max-w-full flex-col items-center", live)}>
-            <div className={KEY}>egress</div>
+            <div className={KEY}>{t("egress")}</div>
             <div className={SMALL_MONO} title={egressIp ?? undefined}>{egressIp ?? "—"}</div>
             {egressIp6 ? <div className={SMALL_MONO} title={egressIp6}>{egressIp6}</div> : null}
           </div>
         </div>
         <div className={COLUMN}>
-          <div className={TITLE}>Internet</div>
+          <div className={TITLE}>{t("Internet")}</div>
           <div className={SMALL_WRAP}>
-            <span className={INLINE_KEY}>uplink</span> <Uplink label="v4" up={uplink} />
+            <span className={INLINE_KEY}>{t("uplink")}</span> <Uplink label="v4" up={uplink} />
             {ipv6Enabled ? <> <Uplink label="v6" up={uplink6} /></> : null}
           </div>
         </div>

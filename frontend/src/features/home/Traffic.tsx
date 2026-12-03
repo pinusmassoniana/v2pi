@@ -23,19 +23,25 @@ import { ThroughputCard } from "./ThroughputCard";
 import { UsageCard } from "./UsageCard";
 import { useRefreshOnSwitch } from "./useRefreshOnSwitch";
 import { useTrafficSeries } from "./useTrafficSeries";
+import { t } from "../../i18n";
+import { withSlot } from "./slot";
 
 const H3_TICKS = [0, 50, 100, 150, 200, 250];
 
+function withProbes(name: string, n: number): string {
+  return n ? t("{name} · last {n} {n|probe|probes}", { name, n }) : name;
+}
+
 function FailoverRows({ events, nowMs }: { events: readonly ConnEvent[]; nowMs: number }) {
-  if (events.length === 0) return <p className="py-2 text-sm text-t3">No failovers recorded.</p>;
+  if (events.length === 0) return <p className="py-2 text-sm text-t3">{t("No failovers recorded.")}</p>;
   return (
     <>
       <table className="hidden w-full table-fixed text-left text-xs md:table">
         <thead>
           <tr className="text-2xs uppercase tracking-[.07em] text-t3">
-            <th scope="col" className="w-44 pb-1.5 font-semibold">When</th>
-            <th scope="col" className="w-32 pb-1.5 font-semibold">Kind</th>
-            <th scope="col" className="pb-1.5 font-semibold">Detail</th>
+            <th scope="col" className="w-44 pb-1.5 font-semibold">{t("When")}</th>
+            <th scope="col" className="w-32 pb-1.5 font-semibold">{t("Kind")}</th>
+            <th scope="col" className="pb-1.5 font-semibold">{t("Detail")}</th>
           </tr>
         </thead>
         <tbody>
@@ -48,7 +54,7 @@ function FailoverRows({ events, nowMs }: { events: readonly ConnEvent[]; nowMs: 
           ))}
         </tbody>
       </table>
-      <ul aria-label="Failovers" className="flex flex-col md:hidden">
+      <ul aria-label={t("Failovers")} className="flex flex-col md:hidden">
         {events.map((event, index) => (
           <li key={`${event.ts}-${index}`} className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-2.5 border-t border-line py-2 text-xs first:border-t-0">
             <span className="font-mono text-t3">{whenLabel(event.ts, nowMs)}</span>
@@ -82,12 +88,12 @@ function TrafficTop({ activeNodeId, children }: { activeNodeId: number | null; c
   const series = useTrafficSeries(windowSec);
   const peak = useMemo(() => (series.disabled ? null : peakOf(series.samples)), [series.disabled, series.samples]);
   const peakValue = peak ? splitUnit(fmtRate(peak.bps)) : { value: "—", unit: "" };
-  let peakSub: ReactNode = "no traffic in this window";
-  if (peak) peakSub = <>at <span className="font-mono text-t2">{clockTime(peak.ts / 1000)}</span></>;
+  let peakSub: ReactNode = t("no traffic in this window");
+  if (peak) peakSub = withSlot(t("at {slot}"), <span className="font-mono text-t2">{clockTime(peak.ts / 1000)}</span>);
   else if (!series.disabled && (series.pending || series.error)) peakSub = "—";   // the recorded window has not loaded
   return (
     <>
-      <Kpi label={`Peak download · ${windowLabel(windowSec)}`} value={peakValue.value} unit={peakValue.unit} sub={peakSub} className="xl:col-span-3" />
+      <Kpi label={t("Peak download · {window}", { window: windowLabel(windowSec) })} value={peakValue.value} unit={peakValue.unit} sub={peakSub} className="xl:col-span-3" />
       {children}
       <ThroughputCard windowSec={windowSec} onWindowChange={setWindowSec} series={series} activeNodeId={activeNodeId} className="md:col-span-2 xl:col-span-12" />
     </>
@@ -99,7 +105,7 @@ function ActiveLatencyKpi({ activeNodeId }: { activeNodeId: number | null }) {
   const latency = latencyStats(probe, serverNow());
   return (
     <Kpi
-      label="Active latency"
+      label={t("Active latency")}
       value={latency.ms ?? "—"}
       unit={latency.ms !== null ? "ms" : undefined}
       sub={<span className={latency.fresh ? undefined : probe?.stale ? "text-warn" : undefined}>{latency.sub}</span>}
@@ -114,9 +120,9 @@ function UptimeKpi({ status, statusError }: { status: Status | undefined; status
   const tunnel = tunnelLabel(status, statusError, stale ? null : probe);
   const online = tunnel.label === "ONLINE";
   const since = status?.active_since ?? null;
-  let sub: ReactNode = tunnel.label === "UNKNOWN" ? "unknown" : "not connected";
-  if (online && since !== null) sub = <>since <span className="font-mono text-t2">{sinceLabel(since)}</span></>;
-  return <Kpi label="Uptime" value={<Uptime since={since} running={online} coarse />} sub={sub} className="xl:col-span-3" />;
+  let sub: ReactNode = tunnel.label === "UNKNOWN" ? t("unknown") : t("not connected");
+  if (online && since !== null) sub = withSlot(t("since {slot}"), <span className="font-mono text-t2">{sinceLabel(since)}</span>);
+  return <Kpi label={t("Uptime")} value={<Uptime since={since} running={online} coarse />} sub={sub} className="xl:col-span-3" />;
 }
 
 function LatencyBarsCard({ activeNodeId, nodes, health }: {
@@ -125,21 +131,21 @@ function LatencyBarsCard({ activeNodeId, nodes, health }: {
   health: CardQuery & { data: NodeHealth[] | undefined };
 }) {
   const { probe, stale } = useActiveProbe(activeNodeId);
-  const fallback = cardFallback([nodes, health], "Node health did not load", "h-48");
+  const fallback = cardFallback([nodes, health], t("Node health did not load"), "h-48");
   const rows = [
     activeRow(activeNode(nodes.data, activeNodeId), probe, stale),
     ...standbyRows(nodes.data ?? [], health.data ?? [], activeNodeId, serverNow(), Infinity),
   ].filter((row) => row !== null);
   return (
-    <GlassCard aria-label="Probe latency by node" aria-busy={(fallback !== null && !nodes.isError && !health.isError) || undefined} className="md:col-span-2 xl:col-span-6">
+    <GlassCard aria-label={t("Probe latency by node")} aria-busy={(fallback !== null && !nodes.isError && !health.isError) || undefined} className="md:col-span-2 xl:col-span-6">
       <CardHeader
-        title="Probe latency by node"
-        aside={<span className="inline-flex items-center gap-1.5 text-caption text-t2"><i aria-hidden className="h-2.5 w-px bg-warn/70" />slow &gt; 150 ms</span>}
+        title={t("Probe latency by node")}
+        aside={<span className="inline-flex items-center gap-1.5 text-caption text-t2"><i aria-hidden className="h-2.5 w-px bg-warn/70" />{t("slow > 150 ms")}</span>}
       />
       {fallback ?? (
         <>
-          {staleNotice([nodes, health], "Node health did not refresh")}
-          {rows.length === 0 ? <p className="py-2 text-sm text-t3">No nodes yet.</p> : <LatencyBars rows={rows} label="Nodes by latency" ticks={H3_TICKS} thresholdLine />}
+          {staleNotice([nodes, health], t("Node health did not refresh"))}
+          {rows.length === 0 ? <p className="py-2 text-sm text-t3">{t("No nodes yet.")}</p> : <LatencyBars rows={rows} label={t("Nodes by latency")} ticks={H3_TICKS} thresholdLine />}
         </>
       )}
     </GlassCard>
@@ -154,10 +160,10 @@ function ActiveLatencyCard({ activeNodeId, active }: { activeNodeId: number | nu
   const history = useMemo(() => (historyKey ? historyKey.split(",").map(Number) : []), [historyKey]);
   const flag = activeFlag(probe);
   return (
-    <GlassCard aria-label="Active node latency" className="md:col-span-2 xl:col-span-6">
+    <GlassCard aria-label={t("Active node latency")} className="md:col-span-2 xl:col-span-6">
       <CardHeader
-        title="Active node latency"
-        detail={active ? `${flag ? `${flag} ` : ""}${active.name}${history.length ? ` · last ${history.length} probes` : ""}` : undefined}
+        title={t("Active node latency")}
+        detail={active ? withProbes(`${flag ? `${flag} ` : ""}${active.name}`, history.length) : undefined}
       />
       <LatencyChart values={history} failed={probe?.real_ok === false} dim={probe?.stale !== false || probe?.real_ok === false} />
     </GlassCard>
@@ -186,17 +192,17 @@ export function Traffic() {
   const lastFailover = network.data
     ? failoverHistory(network.data.events.filter((event) => event.kind === "failover"), status.data?.last_failover_at, 1)[0]
     : undefined;
-  const historyFallback = cardFallback([network], "Failover history did not load", "h-32");
+  const historyFallback = cardFallback([network], t("Failover history did not load"), "h-32");
 
   return (
     <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-12">
       <TrafficTop activeNodeId={activeId}>
         <ActiveLatencyKpi activeNodeId={activeId} />
         <Kpi
-          label="Failovers · 24h"
+          label={t("Failovers · 24h")}
           value={failovers === null ? "—" : String(failovers)}
           tone={failovers ? "warn" : "neutral"}
-          sub={lastFailover ? <>last <span className="font-mono text-t2">{whenLabel(lastFailover.ts, nowMs)}</span></> : "none recorded"}
+          sub={lastFailover ? withSlot(t("last {slot}"), <span className="font-mono text-t2">{whenLabel(lastFailover.ts, nowMs)}</span>) : t("none recorded")}
           className="xl:col-span-3"
         />
         <UptimeKpi status={status.data} statusError={status.isError} />
@@ -206,11 +212,11 @@ export function Traffic() {
       <LatencyBarsCard activeNodeId={activeId} nodes={nodes} health={health} />
       <ActiveLatencyCard activeNodeId={activeId} active={activeNode(nodes.data, activeId)} />
 
-      <GlassCard aria-label="Failover history" aria-busy={(historyFallback !== null && !network.isError) || undefined} className="md:col-span-2 xl:col-span-12">
-        <CardHeader title="Failover history" detail="last 8" />
+      <GlassCard aria-label={t("Failover history")} aria-busy={(historyFallback !== null && !network.isError) || undefined} className="md:col-span-2 xl:col-span-12">
+        <CardHeader title={t("Failover history")} detail={t("last 8")} />
         {historyFallback ?? (
           <>
-            {staleNotice([network], "Failover history did not refresh")}
+            {staleNotice([network], t("Failover history did not refresh"))}
             <FailoverRows events={history} nowMs={nowMs} />
           </>
         )}

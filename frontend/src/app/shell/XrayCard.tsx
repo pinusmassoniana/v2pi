@@ -8,8 +8,14 @@ import { Toggle } from "../../components/ui/Toggle";
 import { notifyError } from "../../components/ui/Toaster";
 import { xrayLabel } from "../../features/home/derive";
 import { cn } from "../../lib/cn";
+import { t } from "../../i18n";
 
 const TEXT: Record<Tone, string> = { ok: "text-ok", warn: "text-warn", bad: "text-bad", neutral: "text-t3" };
+
+// The xray state is an enum compared in code; only its text is translated.
+const XRAY_TEXT: Record<ReturnType<typeof xrayLabel>["label"], string> = {
+  RUNNING: t("RUNNING"), RECONNECTING: t("RECONNECTING"), STOPPED: t("STOPPED"), "—": "—",
+};
 
 export function XrayCard({ status, className }: { status?: Status; className?: string }) {
   // The same reading as Home's xray chip: running wins, then a supervisor error, then stopped.
@@ -28,7 +34,7 @@ export function XrayCard({ status, className }: { status?: Status; className?: s
       queryClient.setQueryData<Status>(keys.status, (old) => (old ? { ...old, running: on, xray_state: on ? "working" : "stopped" } : old));
       await queryClient.getQueryCache().find({ queryKey: keys.status, exact: true })?.promise?.catch(() => undefined);
     },
-    onError: (error) => notifyError(error, "xray-core toggle failed"),
+    onError: (error) => notifyError(error, t("xray-core toggle failed")),
   });
   const nets = status?.networks ?? [];
   return (
@@ -36,18 +42,18 @@ export function XrayCard({ status, className }: { status?: Status; className?: s
       <div className="flex items-center gap-3">
         <div className="min-w-0">
           <p className="text-xs font-semibold text-t1">xray-core</p>
-          <p className={cn("text-caption font-semibold tracking-wide", TEXT[xray.tone])}>{xray.label}</p>
+          <p className={cn("text-caption font-semibold tracking-wide", TEXT[xray.tone])}>{XRAY_TEXT[xray.label]}</p>
         </div>
         <div className="ml-auto">
           <Toggle label="xray-core" checked={running} disabled={!status || busy} onCheckedChange={(on) => toggle.mutate(on)} />
         </div>
       </div>
       {nets.length > 1 ? (
-        <ul aria-label="xray per network" className="flex flex-col gap-1 border-t border-line pt-2">
+        <ul aria-label={t("xray per network")} className="flex flex-col gap-1 border-t border-line pt-2">
           {nets.map((n) => (
             <li key={n.id} className="flex items-center gap-2 text-caption text-t2">
               <NetDot accent={n.accent} className="size-2" />{n.name}
-              <span className={cn("ml-auto font-semibold", n.xray_running ? "text-ok" : "text-t3")}>{n.xray_running ? "running" : "stopped"}</span>
+              <span className={cn("ml-auto font-semibold", n.xray_running ? "text-ok" : "text-t3")}>{n.xray_running ? t("running") : t("stopped")}</span>
             </li>
           ))}
         </ul>

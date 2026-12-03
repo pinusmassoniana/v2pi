@@ -2,12 +2,13 @@ import { Link } from "@tanstack/react-router";
 import { cn } from "../../lib/cn";
 import { SECTIONS, sectionForPath } from "../nav";
 import { SECTION_ICONS } from "./icons";
+import { t } from "../../i18n";
 
 /** Phone navigation: the five sections, no "More" drawer. */
 export function BottomTabBar({ pathname, className }: { pathname: string; className?: string }) {
   const active = sectionForPath(pathname).id;
   return (
-    <nav aria-label="Sections" className={cn("glass fixed inset-x-3 bottom-3 z-30 flex justify-around rounded-[20px] px-1 py-1.5", className)}>
+    <nav aria-label={t("Sections")} className={cn("glass fixed inset-x-3 bottom-3 z-30 flex justify-around rounded-[20px] px-1 py-1.5", className)}>
       {SECTIONS.map((section) => {
         const Icon = SECTION_ICONS[section.id];
         const on = section.id === active;

@@ -2,23 +2,24 @@
 // the partial settings patch a save sends. Pure and unit-tested.
 import { z } from "zod";
 import type { Settings } from "../../api/client";
+import { t } from "../../i18n";
 
 /** backend SETTINGS_INT_BOUNDS floors and the client messages the Svelte settings screen used. */
-export const SWEEP_MINUTES_MESSAGE = "Server sweep interval must be ≥ 1 min";
-export const ACTIVE_INTERVAL_MESSAGE = "Active-server check interval must be ≥ 10 s";
-export const HYSTERESIS_MESSAGE = "Failed checks before switching must be 1–1000";
-export const COOLDOWN_MESSAGE = "Time between switches must be ≥ 0";
-export const FAILBACK_MESSAGE = "Healthy time before switching back must be 1–1440 min";
-export const REAL_INTERVAL_MESSAGE = "Standby check interval must be 10–3600 s";
-export const PROBE_BATCH_MESSAGE = "Standbys checked at once must be 1–20";
-export const PROBE_URL_MESSAGE = "Probe URL must be an http(s) URL of at most 2048 characters";
+export const SWEEP_MINUTES_MESSAGE = t("Server sweep interval must be ≥ 1 min");
+export const ACTIVE_INTERVAL_MESSAGE = t("Active-server check interval must be ≥ 10 s");
+export const HYSTERESIS_MESSAGE = t("Failed checks before switching must be 1–1000");
+export const COOLDOWN_MESSAGE = t("Time between switches must be ≥ 0");
+export const FAILBACK_MESSAGE = t("Healthy time before switching back must be 1–1440 min");
+export const REAL_INTERVAL_MESSAGE = t("Standby check interval must be 10–3600 s");
+export const PROBE_BATCH_MESSAGE = t("Standbys checked at once must be 1–20");
+export const PROBE_URL_MESSAGE = t("Probe URL must be an http(s) URL of at most 2048 characters");
 export const MAX_PROBE_URL = 2048;
 
-export const SAVED_MESSAGE = "Health settings saved";
+export const SAVED_MESSAGE = t("Health settings saved");
 export const ACTIVE_CHECK_EXPLAINER =
-  "A real request through the connected server, on a separate xray, so the live connection is untouched. Auto-failover uses this check, not the sweep. Turning the sweep off keeps failover working.";
-export const DEMOTION_NOTE = "A node that was just failed away from isn't picked again for 10 minutes.";
-export const NO_REAPPLY_NOTE = "Health and failover changes don't re-apply the tunnel.";
+  t("A real request through the connected server, on a separate xray, so the live connection is untouched. Auto-failover uses this check, not the sweep. Turning the sweep off keeps failover working.");
+export const DEMOTION_NOTE = t("A node that was just failed away from isn't picked again for 10 minutes.");
+export const NO_REAPPLY_NOTE = t("Health and failover changes don't re-apply the tunnel.");
 
 /** The settings this screen edits. */
 export type HealthSettingKey =

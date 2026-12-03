@@ -3,6 +3,7 @@
 import type { Settings } from "../../api/client";
 import { SETTINGS_REAPPLY_KEYS } from "../../api/client";
 import { fmtBytes } from "../../lib/format";
+import { t } from "../../i18n";
 import type { PreCheck } from "./backupFile";
 import { PORT_RANGE_MESSAGE, PORT_RESERVED_MESSAGE, RESERVED_PORTS, SAMPLE_MAX_MESSAGE, SAMPLE_MIN_MESSAGE, integerMessage } from "./statsForm";
 
@@ -60,7 +61,7 @@ const INT_BOUNDS: Record<string, [low: number, high: number | null]> = {
 export function settingValueIssue(key: string, value: unknown): string | null {
   if (BOOLEAN_KEYS.has(key)) {
     const ok = typeof value === "boolean" || value === 0 || value === 1 || value === "0" || value === "1";
-    return ok ? null : `${key} must be true or false`;
+    return ok ? null : t("{key} must be true or false", { key });
   }
   const bounds = INT_BOUNDS[key];
   if (bounds) {
@@ -77,13 +78,13 @@ export function settingValueIssue(key: string, value: unknown): string | null {
       return null;
     }
     const [low, high] = bounds;
-    if (number < low) return `${key} must be >= ${low}`;
-    if (high !== null && number > high) return `${key} must be <= ${high}`;
+    if (number < low) return t("{key} must be >= {low}", { key, low });
+    if (high !== null && number > high) return t("{key} must be <= {high}", { key, high });
     return null;
   }
   if (key === "health_probe_url") {
-    if (typeof value !== "string") return "health_probe_url must be a string";
-    return value.length <= 2048 ? null : "health_probe_url must be at most 2048 characters";
+    if (typeof value !== "string") return t("health_probe_url must be a string");
+    return value.length <= 2048 ? null : t("health_probe_url must be at most 2048 characters");
   }
   if (key === "routing_default_action") return null;   // dropped before anything is sent
   return null;
@@ -117,7 +118,7 @@ function parsed(text: string): unknown {
 export function importChecks(text: string): ImportChecks {
   const value = parsed(text);
   const isObject = value !== null && typeof value === "object" && !Array.isArray(value);
-  const shape: PreCheck = { ok: isObject, label: "parses as JSON, and is an object" };
+  const shape: PreCheck = { ok: isObject, label: t("parses as JSON, and is an object") };
   if (!isObject) return { checks: [shape], patch: null, unknown: [], reapplyKeys: [] };
 
   const doc = value as Record<string, unknown>;
@@ -127,21 +128,27 @@ export function importChecks(text: string): ImportChecks {
   const nulls = keys.filter((key) => doc[key] === null);
   const sendable = keys.filter((key) => key !== EXPORT_EXCLUDED);
   const keysCheck: PreCheck = unknown.length
-    ? { ok: false, label: `${unknown.length} field${unknown.length === 1 ? " is not a settings key" : "s are not settings keys"}: ${unknown.join(", ")}` }
-    : { ok: sendable.length > 0, label: sendable.length ? `${keys.length} fields, all known settings keys` : "no settings in this file" };
+    ? {
+        ok: false,
+        label: t("{n} {n|field is not a settings key|fields are not settings keys}: {keys}", { n: unknown.length, keys: unknown.join(", ") }),
+      }
+    : {
+        ok: sendable.length > 0,
+        label: sendable.length ? t("{n} fields, all known settings keys", { n: keys.length }) : t("no settings in this file"),
+      };
 
   const issues = keys.filter((key) => known.has(key) && doc[key] !== null).map((key) => settingValueIssue(key, doc[key])).filter((issue): issue is string => issue !== null);
-  const problems = [...nulls.map((key) => `${key} may be omitted but not null`), ...issues];
+  const problems = [...nulls.map((key) => t("{key} may be omitted but not null", { key })), ...issues];
   const valuesCheck: PreCheck = problems.length
     ? { ok: false, label: problems.join(" · ") }
-    : { ok: true, label: "every value passes the same checks the cards use" };
+    : { ok: true, label: t("every value passes the same checks the cards use") };
 
   const reapplyKeys = SETTINGS_REAPPLY_KEYS.filter((key) => key in doc && doc[key] !== null);
   const reapplyCheck: PreCheck = {
     ok: true,
     label: reapplyKeys.length
-      ? `${reapplyKeys.length} of them rebuild the live tunnel: ${reapplyKeys.join(", ")}`
-      : "none of them rebuild the live tunnel",
+      ? t("{n} of them rebuild the live tunnel: {keys}", { n: reapplyKeys.length, keys: reapplyKeys.join(", ") })
+      : t("none of them rebuild the live tunnel"),
   };
 
   const checks = [shape, keysCheck, valuesCheck, reapplyCheck];
@@ -155,30 +162,35 @@ export function importChecks(text: string): ImportChecks {
 export function settingsFileTooLarge(size: number): { title: string; text: string } | null {
   if (size <= MAX_SETTINGS_BYTES) return null;
   return {
-    title: "That file is larger than 1 MB",
-    text: `the gateway refuses it before it even looks at your session (${fmtBytes(size)}). Export a fresh settings file instead of editing an old one.`,
+    title: t("That file is larger than 1 MB"),
+    text: t(
+      "the gateway refuses it before it even looks at your session ({size}). Export a fresh settings file instead of editing an old one.",
+      { size: fmtBytes(size) },
+    ),
   };
 }
 
-export const IMPORT_CONFIRM =
-  "Apply the settings in this file? Only the fields it contains are changed; the rest stay as they are. Unknown " +
-  "fields are refused. This can rebuild the live tunnel.";
+export const IMPORT_CONFIRM = t(
+  "Apply the settings in this file? Only the fields it contains are changed; the rest stay as they are. Unknown fields are refused. This can rebuild the live tunnel.",
+);
 
-export const IMPORT_NOTE =
-  "Only the fields the file contains are changed; the rest stay as they are. One unknown field refuses the whole file, not just that key.";
+export const IMPORT_NOTE = t(
+  "Only the fields the file contains are changed; the rest stay as they are. One unknown field refuses the whole file, not just that key.",
+);
 
-export const IMPORT_UNKNOWN_HINT =
-  "Remove them, or export a fresh file from this panel. One unknown key refuses the whole import.";
+export const IMPORT_UNKNOWN_HINT = t(
+  "Remove them, or export a fresh file from this panel. One unknown key refuses the whole import.",
+);
 
-export const EXPORT_INTRO =
-  "Exports the settings this panel has loaded. The routing default action is never in the " +
-  "file: Routing owns it, and a stored change there would not reach the live tunnel.";
+export const EXPORT_INTRO = t(
+  "Exports the settings this panel has loaded. The routing default action is never in the file: Routing owns it, and a stored change there would not reach the live tunnel.",
+);
 
 export function exportedMessage(): string {
-  return `settings exported · ${SETTINGS_FILENAME}`;
+  return t("settings exported · {file}", { file: SETTINGS_FILENAME });
 }
 
-export const IMPORTED_MESSAGE = "settings applied from file";
+export const IMPORTED_MESSAGE = t("settings applied from file");
 
 // --- the danger zone: what a reset actually writes ---
 
@@ -197,7 +209,7 @@ export const RESET_KEYS: readonly (readonly [key: string, value: string])[] = [
 ];
 
 /** Said before a re-applying write would start an xray the operator stopped while a node is still selected. */
-export const STOPPED_XRAY_CLAUSE = "This will also start xray, which is currently stopped.";
+export const STOPPED_XRAY_CLAUSE = t("This will also start xray, which is currently stopped.");
 
 /**
  * The reset names every section it reaches, because two of its keys belong to Subscriptions, one to Gateway ›
@@ -207,17 +219,16 @@ export const STOPPED_XRAY_CLAUSE = "This will also start xray, which is currentl
  * order the route resets them.
  */
 export function resetConfirm(startsTunnel: boolean): string {
-  const text =
-    "Reset panel settings to their defaults? This also turns subscription auto-switch and tunnelled subscription " +
-    "fetch back on, turns gateway DNS over DoH off, turns the idle timeout off, turns daily auto-backup off, and " +
-    "rebuilds the live tunnel, so devices may drop briefly. Nodes, subscriptions, anti-DPI profiles and routing " +
-    "rules are kept.";
+  const text = t(
+    "Reset panel settings to their defaults? This also turns subscription auto-switch and tunnelled subscription fetch back on, turns gateway DNS over DoH off, turns the idle timeout off, turns daily auto-backup off, and rebuilds the live tunnel, so devices may drop briefly. Nodes, subscriptions, anti-DPI profiles and routing rules are kept.",
+  );
   return startsTunnel ? `${text}\n\n${STOPPED_XRAY_CLAUSE}` : text;
 }
 
 export function resetMessage(active: boolean): string {
-  return active ? "settings reset to defaults · applied to the live tunnel" : "settings reset to defaults, applies on next Connect";
+  return active ? t("settings reset to defaults · applied to the live tunnel") : t("settings reset to defaults, applies on next Connect");
 }
 
-export const DANGER_ZONE_HINT =
-  "Nodes, subscriptions, anti-DPI profiles and routing rules are kept. The reset reaches Subscriptions and Gateway too, and it rebuilds the live tunnel.";
+export const DANGER_ZONE_HINT = t(
+  "Nodes, subscriptions, anti-DPI profiles and routing rules are kept. The reset reaches Subscriptions and Gateway too, and it rebuilds the live tunnel.",
+);

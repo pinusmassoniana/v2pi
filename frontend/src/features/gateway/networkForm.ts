@@ -3,6 +3,7 @@
 import { z } from "zod";
 import type { Network, NetworkPatch, Status } from "../../api/client";
 import { ipv4Number, ipv6PrefixLength, isIPv6Address } from "../../lib/ip";
+import { t } from "../../i18n";
 
 export const IP6_MODES = ["static", "auto", "ula"] as const;
 export type Ip6Mode = (typeof IP6_MODES)[number];
@@ -37,8 +38,11 @@ export function networkToForm(network: Network): NetworkFormValues {
   };
 }
 
-/** Apply to host sends the whole form, trimmed — every editable key, as the Svelte panel did — never a partial patch. */
-export function formToNetworkPatch(form: NetworkFormValues): Required<NetworkPatch> {
+/**
+ * Apply to host sends the whole form, trimmed — every editable key but LAN access, which the access matrix owns and
+ * writes at once: sending the form's copy would undo a matrix change made after the form loaded.
+ */
+export function formToNetworkPatch(form: NetworkFormValues): Required<Omit<NetworkPatch, "lan_access_enabled">> {
   return {
     segment_iface: form.iface.trim(),
     segment_ip: form.ip.trim(),
@@ -49,7 +53,6 @@ export function formToNetworkPatch(form: NetworkFormValues): Required<NetworkPat
     client_dns: form.clientDns.trim(),
     client_dns6: form.clientDns6.trim(),
     kill_switch_enabled: form.killSwitch,
-    lan_access_enabled: form.lanAccess,
     ipv6_enabled: form.ipv6,
   };
 }
@@ -68,24 +71,24 @@ function required(field: string, max: number, shape: (value: string) => string |
   return z.string().superRefine((raw, ctx) => {
     const value = raw.trim();
     const message = value === ""
-      ? `${field}: must not be blank`
+      ? t("{field}: must not be blank", { field })
       : value.length > max
-        ? `${field}: String should have at most ${max} characters`
+        ? t("{field}: String should have at most {max} characters", { field, max })
         : shape(value);
     if (message) ctx.addIssue({ code: "custom", message });
   });
 }
 
-const ipv4 = (field: string) => required(field, 15, (value) => (ipv4Number(value) === null ? `${field}: must be an IPv4 address` : null));
+const ipv4 = (field: string) => required(field, 15, (value) => (ipv4Number(value) === null ? t("{field}: must be an IPv4 address", { field }) : null));
 
 /** The static /64, as config.py `_v6_prefix64` checks it; "auto" is accepted there too. */
 export function ip6StaticIssue(raw: string): string | null {
   const value = raw.trim();
   if (value.toLowerCase() === "auto") return null;
-  if (value.length > 45) return "segment_ip6: String should have at most 45 characters";
+  if (value.length > 45) return t("{field}: String should have at most {max} characters", { field: "segment_ip6", max: 45 });
   const prefix = value === "" ? null : ipv6PrefixLength(value);
-  if (prefix === null) return "segment_ip6: must be an IPv6 /64 or 'auto'";
-  return prefix === 64 ? null : "segment_ip6: must use a /64 prefix";
+  if (prefix === null) return t("{field}: must be an IPv6 /64 or 'auto'", { field: "segment_ip6" });
+  return prefix === 64 ? null : t("{field}: must use a /64 prefix", { field: "segment_ip6" });
 }
 
 /**
@@ -93,13 +96,13 @@ export function ip6StaticIssue(raw: string): string | null {
  * its own words. The IPv6 fields are checked even while IPv6 is off: the backend checks them regardless.
  */
 export const networkFormSchema = z.object({
-  iface: required("segment_iface", 15, (value) => (IFACE.test(value) ? null : "segment_iface: must be a plain interface name")),
+  iface: required("segment_iface", 15, (value) => (IFACE.test(value) ? null : t("{field}: must be a plain interface name", { field: "segment_iface" }))),
   ip: ipv4("segment_ip"),
   dhcpStart: ipv4("dhcp_start"),
   dhcpEnd: ipv4("dhcp_end"),
-  clientDns: required("client_dns", 45, (value) => (ipv4Number(value) === null ? "client_dns: must be an IPv4 address" : null)),
-  lease: required("dhcp_lease", 32, (value) => (LEASE.test(value) ? null : "dhcp_lease: must be a lease time like '12h', '3600', or 'infinite'")),
-  clientDns6: required("client_dns6", 45, (value) => (isIPv6Address(value) ? null : "client_dns6: must be an IPv6 address")),
+  clientDns: required("client_dns", 45, (value) => (ipv4Number(value) === null ? t("{field}: must be an IPv4 address", { field: "client_dns" }) : null)),
+  lease: required("dhcp_lease", 32, (value) => (LEASE.test(value) ? null : t("{field}: must be a lease time like '12h', '3600', or 'infinite'", { field: "dhcp_lease" }))),
+  clientDns6: required("client_dns6", 45, (value) => (isIPv6Address(value) ? null : t("{field}: must be an IPv6 address", { field: "client_dns6" }))),
   ip6Mode: z.enum(IP6_MODES),
   ip6Static: z.string(),
   lanAccess: z.boolean(),
@@ -121,7 +124,7 @@ export function poolIssue(form: Pick<NetworkFormValues, "ip" | "dhcpStart" | "dh
   if (ip == null || start == null || end == null) return null;
   const net = Math.floor(ip / 256);
   if (Math.floor(start / 256) === net && Math.floor(end / 256) === net && start <= end) return null;
-  return `DHCP pool must sit inside ${form.ip.trim().split(".").slice(0, 3).join(".")}.0/24 with start ≤ end`;
+  return t("DHCP pool must sit inside {net}.0/24 with start ≤ end", { net: form.ip.trim().split(".").slice(0, 3).join(".") });
 }
 
 /**
@@ -151,16 +154,16 @@ export function restartConfirmNeeded(saved: Network, form: NetworkFormValues, st
   return form.iface.trim() !== saved.segment.iface || form.ip.trim() !== saved.segment.ip || form.ipv6 !== saved.ipv6_enabled;
 }
 
-export const RESTART_CONFIRM = "Apply and restart the tunnel? Devices may drop briefly.";
+export const RESTART_CONFIRM = t("Apply and restart the tunnel? Devices may drop briefly.");
 
 export const DISARM_CONFIRM =
-  "Disarm the fail-closed kill-switch?\nIf the tunnel goes down, client traffic will no longer be dropped. It can leak around the tunnel instead.";
+  t("Disarm the fail-closed kill-switch?\nIf the tunnel goes down, client traffic will no longer be dropped. It can leak around the tunnel instead.");
 
-export const NO_ANSWER = "no answer yet, the gateway may still be applying; reloading";
+export const NO_ANSWER = t("no answer yet, the gateway may still be applying; reloading");
 
 /** Apply's success. "· tunnel restarted for IPv6" only when IPv6 was flipped while the tunnel ran. */
 export function appliedMessage(ipv6Restarted: boolean): string {
-  return `saved · network + DHCP applied to host${ipv6Restarted ? " · tunnel restarted for IPv6" : ""}`;
+  return ipv6Restarted ? t("saved · network + DHCP applied to host · tunnel restarted for IPv6") : t("saved · network + DHCP applied to host");
 }
 
 /**
@@ -168,8 +171,8 @@ export function appliedMessage(ipv6Restarted: boolean): string {
  * problems too ("; recovery: …") the gateway's state is not known, so that message stays until it is dismissed.
  */
 export function applyRefusedMessage(detail: string): { text: string; sticky: boolean } {
-  if (detail.includes("recovery:")) return { text: `not applied, and restoring the previous state reported problems: ${detail}`, sticky: true };
-  return { text: `not applied, the gateway kept its previous network settings: ${detail}`, sticky: false };
+  if (detail.includes("recovery:")) return { text: t("not applied, and restoring the previous state reported problems: {detail}", { detail }), sticky: true };
+  return { text: t("not applied, the gateway kept its previous network settings: {detail}", { detail }), sticky: false };
 }
 
 export interface NetworkWarning {
@@ -186,22 +189,22 @@ export function networkWarnings(network: Network): NetworkWarning[] {
   const { status } = network;
   const warnings: NetworkWarning[] = [];
   if (status.wan_blocked === true) {
-    warnings.push({ key: "wan-blocked", tone: "warn", title: "WAN blocked", text: "Kill-switch is holding traffic while the tunnel is down. No leak." });
+    warnings.push({ key: "wan-blocked", tone: "warn", title: t("WAN blocked"), text: t("Kill-switch is holding traffic while the tunnel is down. No leak.") });
   }
   const enforcement = status.enforcement_status ?? "unknown";
   if (enforcement !== "ok") {
     warnings.push({
-      key: "enforcement", tone: "bad", title: `Host enforcement is ${enforcement}; leak protection is not confirmed.`,
+      key: "enforcement", tone: "bad", title: t("Host enforcement is {state}; leak protection is not confirmed.", { state: enforcement }),
       detail: status.enforcement_error || undefined,
     });
   }
   if (status.enforcement_warning) {
-    warnings.push({ key: "apply-warning", tone: "warn", title: "Applied with a warning", text: status.enforcement_warning });
+    warnings.push({ key: "apply-warning", tone: "warn", title: t("Applied with a warning"), text: status.enforcement_warning });
   }
   if (status.foreign_ra === true) {
     warnings.push({
-      key: "foreign-ra", tone: "bad", title: "Another router is advertising IPv6 on the client VLAN",
-      text: "Clients will leak. Disable RA for this VLAN on your router.",
+      key: "foreign-ra", tone: "bad", title: t("Another router is advertising IPv6 on the client VLAN"),
+      text: t("Clients will leak. Disable RA for this VLAN on your router."),
     });
   }
   return warnings;
@@ -209,7 +212,7 @@ export function networkWarnings(network: Network): NetworkWarning[] {
 
 /** The kill-switch caption under its pill, per saved state (contract W6). */
 export const KILL_SWITCH_CAPTION = {
-  ARMED: "fail-closed · traffic dropped if no healthy upstream",
-  OPEN: "⚠ clients may leak around the tunnel",
-  UNKNOWN: "configured, but host enforcement is not confirmed",
+  ARMED: t("fail-closed · traffic dropped if no healthy upstream"),
+  OPEN: t("⚠ clients may leak around the tunnel"),
+  UNKNOWN: t("configured, but host enforcement is not confirmed"),
 } as const;

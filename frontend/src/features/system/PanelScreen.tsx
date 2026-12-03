@@ -26,6 +26,7 @@ import { useNow } from "../../components/data/Ago";
 import { downloadText } from "../../lib/download";
 import { fmtBytes, fmtUptimeCoarse } from "../../lib/format";
 import { cn } from "../../lib/cn";
+import { t } from "../../i18n";
 import { DESKTOP_QUERY, useMediaQuery } from "../../lib/media";
 import { confirmTunnelStart, knownStatus, startsStoppedTunnel } from "../../lib/tunnelStart";
 import { NO_ANSWER } from "../gateway/networkForm";
@@ -33,6 +34,7 @@ import { EditorSection } from "../tunnel/EditorSection";
 import { CheckRow } from "./BackupsScreen";
 import { FilePicker } from "./FilePicker";
 import { GeoCard } from "./GeoCard";
+import { LanguageCard } from "./LanguageCard";
 import { ResultLine } from "./ResultLine";
 import { UPDATE_HINT, updateCheckLine, updateOutcome } from "./updates";
 import {
@@ -45,10 +47,10 @@ import {
   statsPatch, statsPatchReapplies, statsSavedMessage, type StatsFormValues,
 } from "./statsForm";
 
-const SAMPLE_HELPER = "the traffic socket's tick · plain save, no rebuild";
-const PORT_HELPER = "1–65535 · 52345 and 10808 are taken by the gateway";
-const STATS_FOOTER = "only the changed field is sent, the interval alone does not rebuild the tunnel";
-const DIAGNOSTICS_HINT = "Uptime is the panel process, not the host and not the tunnel.";
+const SAMPLE_HELPER = t("the traffic socket's tick · plain save, no rebuild");
+const PORT_HELPER = t("1–65535 · 52345 and 10808 are taken by the gateway");
+const STATS_FOOTER = t("only the changed field is sent, the interval alone does not rebuild the tunnel");
+const DIAGNOSTICS_HINT = t("Uptime is the panel process, not the host and not the tunnel.");
 const XRAY_STATES = new Set(["unavailable", "unknown"]);
 /**
  * B2's two writes: run the check now, and switch the daily one on or off. The button forces a
@@ -64,15 +66,15 @@ export function useUpdateCheck(settings: Settings | undefined) {
   const check = useMutation({
     mutationFn: () => checkWrite(),
     onSuccess: (fresh) => notifyOk(updateOutcome(fresh)),
-    onError: (error) => notifyError(error, "the release check failed"),
+    onError: (error) => notifyError(error, t("the release check failed")),
   });
   const flip = useMutation({
     mutationKey: settingsWriteKey({ update_check_enabled: true }),
     mutationFn: (on: boolean) => putSettings({ update_check_enabled: on }),
-    onSuccess: (_saved, on) => notifyOk(on ? "daily release check on" : "daily release check off"),
+    onSuccess: (_saved, on) => notifyOk(on ? t("daily release check on") : t("daily release check off")),
     onError: (error) => {
       if (isNoAnswer(error)) notifyWarn(NO_ANSWER);
-      else notifyError(error, "the daily release check was not saved");
+      else notifyError(error, t("the daily release check was not saved"));
       void queryClient.invalidateQueries({ queryKey: keys.settings });
     },
   });
@@ -96,23 +98,23 @@ export function SystemCard({ phone = false, settings }: { phone?: boolean; setti
   const update = useUpdateCheck(settings);
   const nowSec = Math.floor(useNow() / 1000);
   return (
-    <GlassCard aria-label="System">
+    <GlassCard aria-label={t("System")}>
       <CardHeader
-        title="System"
-        detail={phone ? "30 s" : "re-read every 30 s"}
-        aside={<Button size="sm" disabled={diagnostics.isFetching} onClick={() => void diagnostics.refetch()}>Refresh</Button>}
+        title={t("System")}
+        detail={phone ? t("30 s") : t("re-read every 30 s")}
+        aside={<Button size="sm" disabled={diagnostics.isFetching} onClick={() => void diagnostics.refetch()}>{t("Refresh")}</Button>}
       />
-      {staleNotice([diagnostics], "diagnostics did not refresh")}
-      {cardFallback([diagnostics], "diagnostics unavailable", "h-40") ?? (
+      {staleNotice([diagnostics], t("diagnostics did not refresh"))}
+      {cardFallback([diagnostics], t("diagnostics unavailable"), "h-40") ?? (
         <>
           <KeyValueRows
             rows={[
               {
-                key: "APP VERSION",
+                key: t("APP VERSION"),
                 value: (
                   <span className="inline-flex items-center gap-1.5">
                     {data!.app_version}
-                    {data!.app_update_available ? <Chip tone="warn">{data!.latest_app_version} available</Chip> : null}
+                    {data!.app_update_available ? <Chip tone="warn">{t("{version} available", { version: data!.latest_app_version })}</Chip> : null}
                   </span>
                 ),
               },
@@ -121,26 +123,26 @@ export function SystemCard({ phone = false, settings }: { phone?: boolean; setti
                 value: (
                   <span className="inline-flex items-center gap-1.5">
                     <span className={cn("font-mono", isState && "text-t3")}>{data!.xray_version}</span>
-                    {data!.xray_update_available ? <Chip tone="warn">{data!.latest_xray_version} available</Chip> : null}
+                    {data!.xray_update_available ? <Chip tone="warn">{t("{version} available", { version: data!.latest_xray_version })}</Chip> : null}
                   </span>
                 ),
-                sub: isState ? "the panel could not run `xray -version`" : undefined,
+                sub: isState ? t("the panel could not run `xray -version`") : undefined,
               },
-              { key: "PANEL UPTIME", value: fmtUptimeCoarse(data!.uptime_sec) },
-              { key: "DATABASE", value: fmtBytes(data!.db_bytes) },
-              { key: "DISK FREE", value: fmtBytes(data!.disk_free_bytes) },
-              { key: "DISK TOTAL", value: fmtBytes(data!.disk_total_bytes) },
+              { key: t("PANEL UPTIME"), value: fmtUptimeCoarse(data!.uptime_sec) },
+              { key: t("DATABASE"), value: fmtBytes(data!.db_bytes) },
+              { key: t("DISK FREE"), value: fmtBytes(data!.disk_free_bytes) },
+              { key: t("DISK TOTAL"), value: fmtBytes(data!.disk_total_bytes) },
             ]}
           />
           <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-2.5">
             <Button size="sm" disabled={update.busy} onClick={() => update.check()}>
-              {update.checking ? "Checking…" : "Check for updates"}
+              {update.checking ? t("Checking…") : t("Check for updates")}
             </Button>
             <Toggle
               checked={settings?.update_check_enabled ?? data!.update_check_enabled}
               disabled={!settings || update.busy}
               onCheckedChange={(on) => update.flip(on)}
-              label="Daily check"
+              label={t("Daily check")}
             />
           </div>
           <p className="mt-1.5 text-caption text-t3">{updateCheckLine(data!, nowSec)}</p>
@@ -178,26 +180,26 @@ export function useStatsForm(settings: Settings | undefined) {
     onSuccess: (saved, { body, active }) => {
       // Reset to what the gateway now holds, so later polls can update the form again.
       reset(settingsToStatsForm(saved));
-      setResult({ ok: true, text: "saved" });
+      setResult({ ok: true, text: t("saved") });
       notifyOk(statsSavedMessage(body, active));
     },
     onError: (error) => {
       if (error instanceof ApiError && error.status === 502) {
         // One transaction: the failed re-apply rolled the whole patch back, so the card goes back too.
         reset(baseline);
-        setResult({ ok: false, text: "not saved" });
+        setResult({ ok: false, text: t("not saved") });
         notifyError(null, saveRefusedMessage(error));
         void queryClient.invalidateQueries({ queryKey: keys.settings });
         return;
       }
       if (isNoAnswer(error)) {
         notifyWarn(NO_ANSWER);
-        setResult({ ok: false, text: "no answer yet" });
+        setResult({ ok: false, text: t("no answer yet") });
         for (const key of [keys.settings, keys.status, keys.network]) void queryClient.invalidateQueries({ queryKey: key });
         return;
       }
-      setResult({ ok: false, text: error instanceof ApiError ? error.message : "save failed" });
-      notifyError(error, "traffic stats were not saved");
+      setResult({ ok: false, text: error instanceof ApiError ? error.message : t("save failed") });
+      notifyError(error, t("traffic stats were not saved"));
     },
   });
 
@@ -233,22 +235,22 @@ export function TrafficStatsFields({ stats }: { stats: StatsState }) {
           <Controller
             control={control}
             name="stats_enabled"
-            render={({ field }) => <Toggle label="Collect traffic stats" checked={field.value} disabled={stats.busy} onCheckedChange={field.onChange} />}
+            render={({ field }) => <Toggle label={t("Collect traffic stats")} checked={field.value} disabled={stats.busy} onCheckedChange={field.onChange} />}
           />
         </div>
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-t1">Collect traffic stats</p>
+          <p className="text-sm font-semibold text-t1">{t("Collect traffic stats")}</p>
           <p className="text-caption leading-relaxed text-t3">{STATS_NOTE}</p>
-          <p className="mt-1 inline-flex rounded-full bg-glass-2 px-2 py-0.5 text-2xs font-semibold text-t3">applies live when a node is connected</p>
+          <p className="mt-1 inline-flex rounded-full bg-glass-2 px-2 py-0.5 text-2xs font-semibold text-t3">{t("applies live when a node is connected")}</p>
         </div>
       </div>
       <TextField
-        label="Sample interval" hint="(ms, 500–60000)" type="number" inputMode="numeric" disabled={stats.busy}
+        label={t("Sample interval")} hint={t("(ms, 500–60000)")} type="number" inputMode="numeric" disabled={stats.busy}
         error={errors.traffic_sample_ms?.message} {...register("traffic_sample_ms")}
       />
       <p className="-mt-1 text-caption text-t3">{SAMPLE_HELPER}</p>
       <TextField
-        label="Xray API port" type="number" inputMode="numeric" disabled={stats.busy}
+        label={t("Xray API port")} type="text" inputMode="numeric" pattern="[0-9]*" disabled={stats.busy}
         error={errors.stats_api_port?.message} {...register("stats_api_port")}
       />
       <p className="-mt-1 text-caption text-t3">{PORT_HELPER}</p>
@@ -266,20 +268,20 @@ export function CollectorHealth({ stats }: { stats: StatsState }) {
   if (!ok) return null;
   return (
     <p className="text-caption text-t3">
-      <span className="font-semibold text-ok">COLLECTOR OK</span> · {ok}
+      <span className="font-semibold text-ok">{t("COLLECTOR OK")}</span> · {ok}
     </p>
   );
 }
 
 export function TrafficStatsCard({ stats, settings }: { stats: StatsState; settings: CardQuery }) {
   return (
-    <GlassCard aria-label="Traffic stats">
+    <GlassCard aria-label={t("Traffic stats")}>
       <CardHeader
-        title="Traffic stats"
-        detail="the live graph on Home"
-        aside={stats.dirty ? <Chip tone="warn">● unsaved changes</Chip> : null}
+        title={t("Traffic stats")}
+        detail={t("the live graph on Home")}
+        aside={stats.dirty ? <Chip tone="warn">{`● ${t("unsaved changes")}`}</Chip> : null}
       />
-      {cardFallback([settings], "Settings did not load") ?? (
+      {cardFallback([settings], t("Settings did not load")) ?? (
         <div className="flex flex-col gap-2.5">
           <TrafficStatsFields stats={stats} />
           <CollectorHealth stats={stats} />
@@ -288,9 +290,9 @@ export function TrafficStatsCard({ stats, settings }: { stats: StatsState; setti
               className="min-w-0 flex-1"
               result={stats.errorCount ? { ok: false, text: statsInvalidMessage(stats.errorCount) } : stats.result}
             />
-            <Button disabled={!stats.dirty || stats.busy} onClick={stats.discard}>Discard</Button>
+            <Button disabled={!stats.dirty || stats.busy} onClick={stats.discard}>{t("Discard")}</Button>
             <Button variant="primary" disabled={!stats.dirty || stats.errorCount > 0 || stats.busy} onClick={() => void stats.submit()}>
-              {stats.saving ? "Saving…" : "Save"}
+              {stats.saving ? t("Saving…") : t("Save")}
             </Button>
           </div>
           <p className="text-caption text-t3">{STATS_FOOTER}</p>
@@ -315,7 +317,7 @@ export function useSettingsFile(settings: Settings | undefined) {
     onSuccess: () => { setPicked(null); notifyOk(IMPORTED_MESSAGE); },
     onError: (error) => {
       if (error instanceof ApiError && error.status === 502) {
-        notifyError(null, saveRefusedMessage(error, "not applied"));
+        notifyError(null, saveRefusedMessage(error, t("not applied")));
         void queryClient.invalidateQueries({ queryKey: keys.settings });
         return;
       }
@@ -324,7 +326,7 @@ export function useSettingsFile(settings: Settings | undefined) {
         for (const key of [keys.settings, keys.status, keys.network]) void queryClient.invalidateQueries({ queryKey: key });
         return;
       }
-      notifyError(null, `not applied, ${error instanceof ApiError ? error.message : "the file was refused"}`);
+      notifyError(null, t("not applied, {error}", { error: error instanceof ApiError ? error.message : t("the file was refused") }));
     },
   });
 
@@ -344,7 +346,7 @@ export function useSettingsFile(settings: Settings | undefined) {
       // common on an iCloud-synced tree) must not become an unhandled rejection that leaves the
       // PREVIOUS file and its checks on screen with no sentence at all.
       setPicked(null);
-      notifyError(null, "could not read that file");
+      notifyError(null, t("could not read that file"));
     }
   }
 
@@ -354,7 +356,7 @@ export function useSettingsFile(settings: Settings | undefined) {
     const question = startsStoppedTunnel(queryClient) && (parsed?.reapplyKeys.length ?? 0) > 0
       ? `${IMPORT_CONFIRM}\n\n${STOPPED_XRAY_CLAUSE}`
       : IMPORT_CONFIRM;
-    if (!(await confirm(question, { confirmLabel: "Import settings", danger: false }))) return;
+    if (!(await confirm(question, { confirmLabel: t("Import settings"), danger: false }))) return;
     if (isConnectionBusy(queryClient)) return void notifyError(null, CONNECTION_BUSY);
     if (isSettingsBusy(queryClient)) return void notifyError(null, SETTINGS_BUSY);
     save.mutate(patch);
@@ -376,13 +378,13 @@ export function SettingsFileBody({ file, settings }: { file: SettingsFileState; 
     <>
       <p className="text-caption leading-relaxed text-t2">{EXPORT_INTRO}</p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Button disabled={!settings} onClick={file.exportFile}>Export settings</Button>
+        <Button disabled={!settings} onClick={file.exportFile}>{t("Export settings")}</Button>
         <p className="min-w-0 text-caption text-t3">
-          <span className="font-mono text-t2">{SETTINGS_FILENAME}</span> · 16 keys
+          <span className="font-mono text-t2">{SETTINGS_FILENAME}</span> · {t("16 keys")}
         </p>
       </div>
       <div className="mt-3 border-t border-line pt-3">
-        <FilePicker label="Choose file…" file={file.picked?.file ?? null} onPick={(picked) => void file.pick(picked)} disabled={file.busy} />
+        <FilePicker label={t("Choose file…")} file={file.picked?.file ?? null} onPick={(picked) => void file.pick(picked)} disabled={file.busy} />
         {file.tooLarge ? (
           <AlertBanner tone="bad" className="mt-3" title={file.tooLarge.title} text={file.tooLarge.text} />
         ) : file.parsed ? (
@@ -395,7 +397,7 @@ export function SettingsFileBody({ file, settings }: { file: SettingsFileState; 
         ) : null}
         <div className="mt-3 flex justify-end">
           <Button variant="primary" disabled={!file.parsed?.patch || file.busy} onClick={() => void file.importFile()}>
-            {file.saving ? "Importing…" : "Import settings"}
+            {file.saving ? t("Importing…") : t("Import settings")}
           </Button>
         </div>
       </div>
@@ -406,8 +408,8 @@ export function SettingsFileBody({ file, settings }: { file: SettingsFileState; 
 
 export function SettingsFileCard({ file, settings }: { file: SettingsFileState; settings: Settings | undefined }) {
   return (
-    <GlassCard aria-label="Settings file">
-      <CardHeader title="Settings file" detail="export / import" aside={<Chip plain>max 1 MB</Chip>} />
+    <GlassCard aria-label={t("Settings file")}>
+      <CardHeader title={t("Settings file")} detail={t("export / import")} aside={<Chip plain>{t("max 1 MB")}</Chip>} />
       <SettingsFileBody file={file} settings={settings} />
     </GlassCard>
   );
@@ -426,7 +428,7 @@ export function useResetSettings() {
     onSuccess: (active) => notifyOk(resetMessage(active)),
     onError: (error) => {
       if (error instanceof ApiError && error.status === 502) {
-        notifyError(null, saveRefusedMessage(error, "not reset"));
+        notifyError(null, saveRefusedMessage(error, t("not reset")));
         void queryClient.invalidateQueries({ queryKey: keys.settings });
         return;
       }
@@ -435,12 +437,12 @@ export function useResetSettings() {
         for (const key of [keys.settings, keys.status, keys.network]) void queryClient.invalidateQueries({ queryKey: key });
         return;
       }
-      notifyError(error, "reset failed");
+      notifyError(error, t("reset failed"));
     },
   });
 
   async function reset() {
-    if (!(await confirm(resetConfirm(startsStoppedTunnel(queryClient)), { confirmLabel: "Reset settings" }))) return;
+    if (!(await confirm(resetConfirm(startsStoppedTunnel(queryClient)), { confirmLabel: t("Reset settings") }))) return;
     if (isConnectionBusy(queryClient)) return void notifyError(null, CONNECTION_BUSY);
     if (isSettingsBusy(queryClient)) return void notifyError(null, SETTINGS_BUSY);
     run.mutate({ active: (knownStatus(queryClient)?.active_node_id ?? null) !== null });
@@ -453,7 +455,7 @@ export function DangerZoneBody({ danger, condensed = false }: { danger: ReturnTy
   const chips = condensed ? RESET_KEYS.slice(0, 9) : RESET_KEYS;
   return (
     <>
-      <p className="text-sm font-semibold text-t1">Reset panel settings to defaults</p>
+      <p className="text-sm font-semibold text-t1">{t("Reset panel settings to defaults")}</p>
       <p className="mt-1 text-caption leading-relaxed text-t3">{DANGER_ZONE_HINT}</p>
       <ul className="mt-3 flex flex-wrap gap-1">
         {chips.map(([key, value]) => (
@@ -464,7 +466,7 @@ export function DangerZoneBody({ danger, condensed = false }: { danger: ReturnTy
       </ul>
       <div className="mt-3 flex justify-end border-t border-line pt-3">
         <Button variant="danger" disabled={danger.busy} onClick={() => void danger.reset()}>
-          {danger.resetting ? "Resetting…" : "Reset settings"}
+          {danger.resetting ? t("Resetting…") : t("Reset settings")}
         </Button>
       </div>
     </>
@@ -473,8 +475,8 @@ export function DangerZoneBody({ danger, condensed = false }: { danger: ReturnTy
 
 export function DangerZoneCard({ danger }: { danger: ReturnType<typeof useResetSettings> }) {
   return (
-    <GlassCard aria-label="Danger zone" className="border-bad/40 bg-bad/5">
-      <CardHeader title="Danger zone" detail="16 settings" />
+    <GlassCard aria-label={t("Danger zone")} className="border-bad/40 bg-bad/5">
+      <CardHeader title={t("Danger zone")} detail={t("16 settings")} />
       <DangerZoneBody danger={danger} />
     </GlassCard>
   );
@@ -495,15 +497,16 @@ function PanelPhone({ stats, file, danger, settings }: {
   return (
     <div className="flex flex-col gap-3">
       <SystemCard phone settings={settings.data} />
+      <LanguageCard />
       <GeoCard />
       <GlassCard>
         <EditorSection
-          title="Traffic stats"
-          note="the live graph on Home"
+          title={t("Traffic stats")}
+          note={t("the live graph on Home")}
           {...section("stats")}
-          aside={stats.dirty ? <Chip tone="warn">● unsaved</Chip> : null}
+          aside={stats.dirty ? <Chip tone="warn">{`● ${t("unsaved")}`}</Chip> : null}
         >
-          {cardFallback([settings], "Settings did not load") ?? (
+          {cardFallback([settings], t("Settings did not load")) ?? (
             <>
               <TrafficStatsFields stats={stats} />
               <CollectorHealth stats={stats} />
@@ -519,10 +522,10 @@ function PanelPhone({ stats, file, danger, settings }: {
             </>
           )}
         </EditorSection>
-        <EditorSection title="Settings file" note="export / import" {...section("file")}>
+        <EditorSection title={t("Settings file")} note={t("export / import")} {...section("file")}>
           <SettingsFileBody file={file} settings={settings.data} />
         </EditorSection>
-        <EditorSection title="Danger zone" note="16 settings" {...section("danger")}>
+        <EditorSection title={t("Danger zone")} note={t("16 settings")} {...section("danger")}>
           <DangerZoneBody danger={danger} condensed />
         </EditorSection>
       </GlassCard>
@@ -530,9 +533,9 @@ function PanelPhone({ stats, file, danger, settings }: {
         <div className="glass sticky bottom-24 z-20 flex flex-col gap-2 bg-solid p-2.5">
           <p className="text-caption text-t3">{STATS_FOOTER}</p>
           <div className="flex gap-2">
-            <Button className="flex-1" disabled={stats.busy} onClick={stats.discard}>Discard</Button>
+            <Button className="flex-1" disabled={stats.busy} onClick={stats.discard}>{t("Discard")}</Button>
             <Button variant="primary" className="flex-1" disabled={stats.errorCount > 0 || stats.busy} onClick={() => void stats.submit()}>
-              {stats.saving ? "Saving…" : "Save"}
+              {stats.saving ? t("Saving…") : t("Save")}
             </Button>
           </div>
         </div>
@@ -550,13 +553,14 @@ export function Panel() {
   const danger = useResetSettings();
   if (!desktop) return <PanelPhone stats={stats} file={file} danger={danger} settings={settings} />;
   return (
-    <div className="grid gap-3 md:grid-cols-[7fr_5fr] md:items-start">
+    <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] md:items-start">
       <div className="flex flex-col gap-3">
         <TrafficStatsCard stats={stats} settings={settings} />
         <SettingsFileCard file={file} settings={settings.data} />
       </div>
       <div className="flex flex-col gap-3">
         <SystemCard settings={settings.data} />
+        <LanguageCard />
         <GeoCard />
         <DangerZoneCard danger={danger} />
       </div>

@@ -6,6 +6,7 @@ import { NetDot } from "../../components/data/NetDot";
 import { cn } from "../../lib/cn";
 import { SECTIONS, isTabActive } from "../nav";
 import { XrayCard } from "./XrayCard";
+import { t } from "../../i18n";
 
 /** Desktop navigation: every section with every tab visible, so any screen is one click away. */
 export function Sidebar({ pathname, status, className }: { pathname: string; status?: Status; className?: string }) {
@@ -18,7 +19,7 @@ export function Sidebar({ pathname, status, className }: { pathname: string; sta
         <span aria-hidden className="size-6 rounded-lg bg-brand shadow-[0_0_16px_rgba(124,92,255,.5)]" />
         <span className="text-base font-extrabold tracking-tight text-t1">{BRAND}</span>
       </div>
-      <nav aria-label="Primary" className="flex flex-1 flex-col gap-3 overflow-y-auto">
+      <nav aria-label={t("Primary")} className="flex flex-1 flex-col gap-3 overflow-y-auto">
         {SECTIONS.map((section) => (
           <div key={section.id}>
             <p data-nav-group className="flex items-center gap-1.5 px-2 pb-1 text-2xs font-semibold uppercase tracking-[.1em] text-t3">

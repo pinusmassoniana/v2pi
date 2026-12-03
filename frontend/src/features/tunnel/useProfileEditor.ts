@@ -5,6 +5,7 @@ import type { TuningProfile } from "../../api/client";
 import { useUnsavedGuard } from "../../app/guard";
 import { confirm } from "../../components/confirm";
 import { DISCARD_PROFILE_CONFIRM, blankProfileForm, cloneProfileForm, profileFormSchema, profileToForm, type ProfileFormValues } from "./profileForm";
+import { t } from "../../i18n";
 
 /** What the editor holds: the profile it saves to, "new" for Create (blank, a clone or a preset), or nothing (phone list). */
 export type Editing = number | "new" | null;
@@ -42,7 +43,7 @@ export function useProfileEditor(): ProfileEditorState {
   const { reset: resetForm } = form;
 
   const confirmDiscard = useCallback(
-    async () => !dirty || confirm(DISCARD_PROFILE_CONFIRM, { confirmLabel: "Discard" }),
+    async () => !dirty || confirm(DISCARD_PROFILE_CONFIRM, { confirmLabel: t("Discard") }),
     [dirty],
   );
   const load = useCallback((values: ProfileFormValues, next: Editing) => {

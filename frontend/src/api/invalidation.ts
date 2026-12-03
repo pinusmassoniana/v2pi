@@ -2,6 +2,7 @@ import { partialMatchKey, useIsMutating, useQueryClient, type Mutation, type Que
 import { useCallback } from "react";
 import { ApiError, SETTINGS_REAPPLY_KEYS, api, type Settings } from "./client";
 import { keys } from "./keys";
+import { t } from "../i18n";
 
 const NODE_LIST = [keys.nodes, keys.nodeHealth, keys.profiles, keys.subs];
 const CONNECTION = [keys.status, keys.nodes, keys.nodeHealth, keys.network];
@@ -238,16 +239,16 @@ export function usePasswordBusy(): boolean {
 }
 
 /** Said when another connection write started while a confirmation was open, so nothing was sent. */
-export const CONNECTION_BUSY = "Another connection change is still running. Try again when it finishes";
+export const CONNECTION_BUSY = t("Another connection change is still running. Try again when it finishes");
 
 /** Said when another profile write started while a question was open, so nothing was sent. */
-export const PROFILE_BUSY = "Another profile change is still running. Try again when it finishes";
+export const PROFILE_BUSY = t("Another profile change is still running. Try again when it finishes");
 
 /** Said when another settings write started while a question was open, so nothing was sent. */
-export const SETTINGS_BUSY = "Another settings change is still running. Try again when it finishes";
+export const SETTINGS_BUSY = t("Another settings change is still running. Try again when it finishes");
 
 /** Said when a token write started while a question was open, so nothing was sent. */
-export const TOKEN_BUSY = "Another token change is still running. Try again when it finishes";
+export const TOKEN_BUSY = t("Another token change is still running. Try again when it finishes");
 
 /**
  * A 502 on a connection write: the write and its re-apply run in one store transaction (spec §13.2), so a failed
@@ -256,8 +257,8 @@ export const TOKEN_BUSY = "Another token change is still running. Try again when
  * (`useProfileActions.ts`), so each shows this instead of the raw apply error; `outcome` names what did not happen
  * ("not applied", "default not changed", "not deleted").
  */
-export function saveRefusedMessage(error: ApiError, outcome = "not saved"): string {
-  return `${outcome}, but applying to the tunnel failed: ${error.message}`;
+export function saveRefusedMessage(error: ApiError, outcome = t("not saved")): string {
+  return t("{outcome}, but applying to the tunnel failed: {error}", { outcome, error: error.message });
 }
 
 /** A connection write is running right now (for code that awaited something first, as isWriting). */

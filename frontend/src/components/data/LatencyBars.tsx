@@ -2,6 +2,7 @@ import { cn } from "../../lib/cn";
 import { splitLeadingFlag } from "../../lib/flag";
 import { SLOW_LATENCY_MS } from "../../lib/nodeHealth";
 import type { LatencyRowData } from "./types";
+import { t } from "../../i18n";
 
 export interface LatencyBarsProps {
   rows: readonly LatencyRowData[];
@@ -55,7 +56,7 @@ function BarRow({ row, scaleMs, warnMs, thresholdLine }: { row: LatencyRowData; 
       {row.state === "live" ? (
         <>
           <span className={cn("text-right font-semibold tabular-nums", row.dim && "opacity-45")}>{row.ms} ms</span>
-          <span className={cn("text-caption text-ok", row.dim && "opacity-45")}>live</span>
+          <span className={cn("text-caption text-ok", row.dim && "opacity-45")}>{t("live")}</span>
         </>
       ) : row.state === "measured" ? (
         <>
@@ -64,15 +65,15 @@ function BarRow({ row, scaleMs, warnMs, thresholdLine }: { row: LatencyRowData; 
         </>
       ) : row.state === "failed" && !row.active ? (
         <>
-          <span className="text-right text-caption font-semibold text-bad">failed</span>
+          <span className="text-right text-caption font-semibold text-bad">{t("failed")}</span>
           <span className={cn("whitespace-nowrap text-caption text-t3", row.dim && "opacity-45")}>{row.age ? `· ${row.age}` : ""}</span>
         </>
       ) : row.state === "failed" ? (
-        <span className={cn(WIDE, "font-semibold text-bad")}>probe failed</span>
+        <span className={cn(WIDE, "font-semibold text-bad")}>{t("probe failed")}</span>
       ) : row.state === "stale" ? (
-        <span className={cn(WIDE, "font-semibold text-warn")}>health stale</span>
+        <span className={cn(WIDE, "font-semibold text-warn")}>{t("health stale")}</span>
       ) : (
-        <span className={cn(WIDE, "italic text-t3")}>not probed</span>
+        <span className={cn(WIDE, "italic text-t3")}>{t("not probed")}</span>
       )}
     </li>
   );

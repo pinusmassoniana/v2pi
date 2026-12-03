@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Outlet, useRouterState } from "@tanstack/react-router";
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { setScreenScoped, useNetworkScope } from "../../api/scope";
 import { queries } from "../../api/keys";
 import { usePolledQuery } from "../../api/live";
@@ -15,6 +15,8 @@ import { OfflineBanner, useStatusUnreachable } from "./OfflineBanner";
 import { SegmentedTabs } from "./SegmentedTabs";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
+import { t } from "../../i18n";
+import { BRAND } from "../../lib/brand";
 
 export const STATUS_POLL_MS = 3_000;
 
@@ -39,14 +41,25 @@ export function Shell() {
     void queryClient.resetQueries();
   }, [effective, queryClient]);
 
+  // Each screen its own document title, so history, tabs and screen readers can tell them apart.
+  const title = titleForPath(pathname);
+  useEffect(() => { document.title = `${title} · ${BRAND}`; }, [title]);
+
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[232px_minmax(0,1fr)]">
+      <a
+        href="#content"
+        onClick={(event) => { event.preventDefault(); document.getElementById("content")?.focus(); }}
+        className="sr-only z-50 rounded-xl bg-solid px-3 py-2 text-body font-semibold text-t1 focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:outline-2 focus:outline-g2"
+      >
+        {t("Skip to content")}
+      </a>
       <Sidebar pathname={pathname} status={status.data} className="hidden md:flex" />
       <div className="flex min-w-0 flex-col pb-28 md:pb-0">
-        <Topbar title={titleForPath(pathname)} status={status.data} stale={unreachable} />
+        <Topbar title={title} status={status.data} stale={unreachable} />
         <OfflineBanner />
         <SegmentedTabs section={section} pathname={pathname} className="md:hidden" />
-        <main className="mx-auto flex w-full max-w-[1400px] flex-1 flex-col gap-3 p-4 md:p-5">
+        <main id="content" tabIndex={-1} className="outline-none mx-auto flex w-full max-w-[1400px] flex-1 flex-col gap-3 p-4 md:p-5">
           {/* Phone home for log out: the System section. xray-core's is the last card of Home › Overview. */}
           {section.id === "system" ? (
             <div className="flex justify-end md:hidden"><LogoutButton /></div>

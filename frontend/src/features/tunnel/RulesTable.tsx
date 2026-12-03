@@ -13,6 +13,7 @@ import {
   validateRuleRow,
   type RuleAction, type RulePatch, type RuleRow, type RuleType,
 } from "./rules";
+import { t } from "../../i18n";
 
 /** What a row does to the staged ruleset, by row key. Stable callbacks, so memoised rows keep them. */
 export interface RuleCallbacks {
@@ -72,15 +73,15 @@ const RuleTableRow = memo(function RuleTableRow({ row, index, first, last, geoLi
     <tr data-rule-key={row.key} data-enabled={row.enabled} className="border-t border-line align-top">
       <td className="py-3.5 pl-3 pr-1 text-center font-mono text-xs text-t3">{n}</td>
       <td className="px-1.5 py-3">
-        <Toggle label={`Rule ${n} enabled`} checked={row.enabled} onCheckedChange={(enabled) => onUpdate(row.key, { enabled })} />
+        <Toggle label={t("Rule {n} enabled", { n })} checked={row.enabled} onCheckedChange={(enabled) => onUpdate(row.key, { enabled })} />
       </td>
       <td className={cn("px-1.5 py-2", !row.enabled && "opacity-60")}>
-        <Select aria-label={`Rule ${n} type`} value={row.type} onChange={(event) => onUpdate(row.key, { type: event.target.value as RuleType })} className="h-9 w-full">
+        <Select aria-label={t("Rule {n} type", { n })} value={row.type} onChange={(event) => onUpdate(row.key, { type: event.target.value as RuleType })} className="h-9 w-full">
           {RULE_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
         </Select>
         {isGeo(row.type) ? (
           <Select
-            aria-label={`Rule ${n} geo data`}
+            aria-label={t("Rule {n} geo data", { n })}
             value={row.dataset}
             onChange={(event) => onUpdate(row.key, { dataset: event.target.value as RuleRow["dataset"] })}
             className="mt-1 h-8 w-full text-caption"
@@ -91,7 +92,7 @@ const RuleTableRow = memo(function RuleTableRow({ row, index, first, last, geoLi
       </td>
       <td className={cn("px-1.5 py-2", !row.enabled && "opacity-60")}>
         <Input
-          aria-label={`Rule ${n} value`}
+          aria-label={t("Rule {n} value", { n })}
           value={row.value}
           placeholder={VALUE_PLACEHOLDERS[row.type]}
           maxLength={MAX_RULE_FIELD}
@@ -109,7 +110,7 @@ const RuleTableRow = memo(function RuleTableRow({ row, index, first, last, geoLi
       </td>
       <td className={cn("px-1.5 py-2", !row.enabled && "opacity-60")}>
         <Select
-          aria-label={`Rule ${n} action`}
+          aria-label={t("Rule {n} action", { n })}
           value={row.action}
           onChange={(event) => onUpdate(row.key, { action: event.target.value as RuleAction })}
           className={cn("h-9 w-full font-semibold", ACTION_TEXT[row.action])}
@@ -119,9 +120,9 @@ const RuleTableRow = memo(function RuleTableRow({ row, index, first, last, geoLi
       </td>
       <td className={cn("px-1.5 py-2", !row.enabled && "opacity-60")}>
         <Input
-          aria-label={`Rule ${n} label`}
+          aria-label={t("Rule {n} label", { n })}
           value={row.label}
-          placeholder="label"
+          placeholder={t("label")}
           maxLength={MAX_RULE_FIELD}
           onChange={(event) => onUpdate(row.key, { label: event.target.value })}
           className="h-9 text-xs"
@@ -129,13 +130,13 @@ const RuleTableRow = memo(function RuleTableRow({ row, index, first, last, geoLi
       </td>
       <td className="py-2 pl-1.5 pr-3">
         <div className="flex justify-end gap-1">
-          <Button size="icon" variant="ghost" className="size-8" aria-label={`Move rule ${n} up`} disabled={first} onClick={() => onMove(row.key, -1)}>
+          <Button size="icon" variant="ghost" className="size-8" aria-label={t("Move rule {n} up", { n })} disabled={first} onClick={() => onMove(row.key, -1)}>
             <ArrowUp size={15} aria-hidden />
           </Button>
-          <Button size="icon" variant="ghost" className="size-8" aria-label={`Move rule ${n} down`} disabled={last} onClick={() => onMove(row.key, 1)}>
+          <Button size="icon" variant="ghost" className="size-8" aria-label={t("Move rule {n} down", { n })} disabled={last} onClick={() => onMove(row.key, 1)}>
             <ArrowDown size={15} aria-hidden />
           </Button>
-          <Button size="icon" variant="ghost" className="size-8 text-bad hover:text-bad" aria-label={`Remove rule ${n}`} onClick={() => onRemove(row.key)}>
+          <Button size="icon" variant="ghost" className="size-8 text-bad hover:text-bad" aria-label={t("Remove rule {n}", { n })} onClick={() => onRemove(row.key)}>
             <Trash2 size={15} aria-hidden />
           </Button>
         </div>
@@ -150,7 +151,7 @@ function AnchorRow({ which, type, value, action, note }: { which: "first" | "las
     <tr data-anchor={which} className="border-t border-line bg-glass">
       <td className="py-3 pl-3 pr-1 text-center text-t3"><Lock size={13} aria-hidden className="mx-auto" /></td>
       <td className="px-1.5 py-3">
-        <span className="rounded-full bg-glass-2 px-2 py-0.5 text-2xs font-semibold uppercase tracking-wide text-t3">fixed</span>
+        <span className="rounded-full bg-glass-2 px-2 py-0.5 text-2xs font-semibold uppercase tracking-wide text-t3">{t("fixed")}</span>
       </td>
       <td className="px-1.5 py-3"><TypeChip>{type}</TypeChip></td>
       <td className="px-1.5 py-3 text-sm text-t2">{value}</td>
@@ -176,7 +177,7 @@ export function RulesTable({ rows, defaultAction, onAdd, onUpdate, onMove, onRem
       <GeoTokenList id={geoListId} />
       <DeviceTokenList id={`${geoListId}-dev`} devices={devices} />
       <div className="overflow-x-auto">
-        <table aria-label="Routing rules" className="w-full min-w-[720px] text-left text-sm">
+        <table aria-label={t("Routing rules")} className="w-full min-w-[720px] text-left text-sm">
           <colgroup>
             <col className="w-10" />
             <col className="w-14" />
@@ -189,16 +190,16 @@ export function RulesTable({ rows, defaultAction, onAdd, onUpdate, onMove, onRem
           <thead className="text-2xs uppercase tracking-[.07em] text-t3">
             <tr>
               <th scope="col" className="py-2.5 pl-3 pr-1 text-center font-semibold">#</th>
-              <th scope="col" className="px-1.5 font-semibold">On</th>
-              <th scope="col" className="px-1.5 font-semibold">Type</th>
-              <th scope="col" className="px-1.5 font-semibold">Value</th>
-              <th scope="col" className="px-1.5 font-semibold">Action</th>
-              <th scope="col" className="px-1.5 font-semibold">Label</th>
-              <th scope="col" className="pl-1.5 pr-3 text-right font-semibold">Order</th>
+              <th scope="col" className="px-1.5 font-semibold">{t("On")}</th>
+              <th scope="col" className="px-1.5 font-semibold">{t("Type")}</th>
+              <th scope="col" className="px-1.5 font-semibold">{t("Value")}</th>
+              <th scope="col" className="px-1.5 font-semibold">{t("Action")}</th>
+              <th scope="col" className="px-1.5 font-semibold">{t("Label")}</th>
+              <th scope="col" className="pl-1.5 pr-3 text-right font-semibold">{t("Order")}</th>
             </tr>
           </thead>
           <tbody>
-            <AnchorRow which="first" type="ip" value="private ranges" action="direct" note="implicit, always first" />
+            <AnchorRow which="first" type="ip" value={t("private ranges")} action="direct" note={t("implicit, always first")} />
             {rows.length === 0 ? (
               <tr className="border-t border-line">
                 <td colSpan={7} className="px-3 py-4 text-center text-sm text-t3">{NO_RULES}</td>
@@ -221,13 +222,13 @@ export function RulesTable({ rows, defaultAction, onAdd, onUpdate, onMove, onRem
               <td colSpan={7} className="px-3 py-2.5">
                 <div className="flex items-center gap-3">
                   <Button size="sm" variant="ghost" className="border border-dashed border-line" disabled={rows.length >= MAX_RULES} onClick={onAdd}>
-                    <Plus size={14} aria-hidden />Add rule
+                    <Plus size={14} aria-hidden />{t("Add rule")}
                   </Button>
-                  <span className="text-caption text-t3">{rows.length} / {MAX_RULES} rules</span>
+                  <span className="text-caption text-t3">{t("{n} / {max} rules", { n: rows.length, max: MAX_RULES })}</span>
                 </div>
               </td>
             </tr>
-            <AnchorRow which="last" type="all" value="everything else" action={defaultAction} note="default catch-all, always last" />
+            <AnchorRow which="last" type="all" value={t("everything else")} action={defaultAction} note={t("default catch-all, always last")} />
           </tbody>
         </table>
       </div>

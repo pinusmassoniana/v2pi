@@ -9,6 +9,7 @@ import { Button } from "../../components/ui/Button";
 import { GlassCard } from "../../components/ui/GlassCard";
 import { notifyError } from "../../components/ui/Toaster";
 import { DIAGNOSE_HINT, DIAGNOSE_NOTE, RUNNING_ELSEWHERE, VERDICT_LABEL, VERDICT_TONE, phaseRows } from "./diagnose";
+import { t } from "../../i18n";
 
 /**
  * B3: "it connects and then everything crawls" asked as a measurement. The health probe answers
@@ -29,14 +30,14 @@ export function DiagnoseCard({ node }: { node: Node }) {
       // 409: another diagnosis holds the gateway's one slot — two measuring at once would each
       // be measuring the other's traffic.
       if (error instanceof ApiError && error.status === 409) notifyError(null, RUNNING_ELSEWHERE);
-      else notifyError(error, "diagnosis failed");
+      else notifyError(error, t("diagnosis failed"));
     },
   });
   return (
-    <GlassCard aria-label="Diagnose">
+    <GlassCard aria-label={t("Diagnose")}>
       <CardHeader
-        title="Diagnose"
-        detail="on demand"
+        title={t("Diagnose")}
+        detail={t("on demand")}
         aside={result ? <Chip tone={VERDICT_TONE[result.verdict]}>{VERDICT_LABEL[result.verdict]}</Chip> : null}
       />
       <p className="text-caption leading-relaxed text-t2">{DIAGNOSE_HINT}</p>
@@ -48,9 +49,9 @@ export function DiagnoseCard({ node }: { node: Node }) {
         </>
       ) : null}
       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
-        <p className="min-w-0 flex-1 text-caption leading-relaxed text-t3">{result ? DIAGNOSE_NOTE : "Takes up to half a minute."}</p>
+        <p className="min-w-0 flex-1 text-caption leading-relaxed text-t3">{result ? DIAGNOSE_NOTE : t("Takes up to half a minute.")}</p>
         <Button variant="primary" disabled={run.isPending} onClick={() => run.mutate()}>
-          {run.isPending ? "Measuring…" : result ? "Run again" : "Diagnose"}
+          {run.isPending ? t("Measuring…") : result ? t("Run again") : t("Diagnose")}
         </Button>
       </div>
     </GlassCard>

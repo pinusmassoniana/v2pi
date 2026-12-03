@@ -23,8 +23,9 @@ import { MAX_CLIENTS, MAX_HOSTS, focusIndexAfterRemove, rwWarnings } from "./rwF
 import { useRwClientActions, type RwClientActions } from "./useRwClientActions";
 import { useRwForm, type RwFormState } from "./useRwForm";
 import { useRwSave, type RwSave } from "./useRwSave";
+import { t } from "../../i18n";
 
-export const RW_GATEWAY_CHANGED = "Changed on the gateway since you started editing. Discard to load it";
+export const RW_GATEWAY_CHANGED = t("Changed on the gateway since you started editing. Discard to load it");
 
 const RW_KEYS = [keys.rw] as const;
 
@@ -53,10 +54,10 @@ export function RwToolbar({ state, save, className }: { state: RwFormState; save
   return (
     <div className={className}>
       <div className="flex flex-wrap items-center gap-2">
-        <p className="min-w-0 flex-1 text-caption text-t3">Save sends the whole form: settings, LAN hosts and routed subnets</p>
-        {dirty ? <span className="text-caption font-semibold text-warn">● unsaved changes</span> : null}
-        <Button size="sm" disabled={!dirty || writing} onClick={discard}>Discard</Button>
-        <Button size="sm" variant="primary" disabled={!dirty || writing || connectionBusy} onClick={() => void save.save()}>{save.saving ? "Saving…" : "Save"}</Button>
+        <p className="min-w-0 flex-1 text-caption text-t3">{t("Save sends the whole form: settings, LAN hosts and routed subnets")}</p>
+        {dirty ? <span className="text-caption font-semibold text-warn">{t("● unsaved changes")}</span> : null}
+        <Button size="sm" disabled={!dirty || writing} onClick={discard}>{t("Discard")}</Button>
+        <Button size="sm" variant="primary" disabled={!dirty || writing || connectionBusy} onClick={() => void save.save()}>{save.saving ? t("Saving…") : t("Save")}</Button>
       </div>
       <p role="status" className={save.formError ? "mt-2 whitespace-pre-wrap text-xs text-bad" : "sr-only"}>{save.formError}</p>
     </div>
@@ -110,33 +111,33 @@ function RwDesktop({ rw, state, save, clientActions, locked, filledHosts }: RwPa
       <RwToolbar state={state} save={save} className="glass bg-solid p-2.5" />
       <GatewayChangedNotice state={state} />
       <RwAlerts rw={rw} state={state} />
-      <div className="grid items-start gap-3 md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-        <GlassCard aria-label="Remote Access Inbound" className="flex min-w-0 flex-col gap-3">
-          <CardHeader title="Remote Access Inbound" detail={<Chip>VLESS · XTLS-Vision · Reality</Chip>} aside={rw.live ? <Chip tone="ok">live</Chip> : null} className="mb-0" />
+      <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+        <GlassCard aria-label={t("Remote Access Inbound")} className="flex min-w-0 flex-col gap-3">
+          <CardHeader title={t("Remote Access Inbound")} detail={<Chip>VLESS · XTLS-Vision · Reality</Chip>} aside={rw.live ? <Chip tone="ok">{t("live")}</Chip> : null} className="mb-0" />
           <EnableToggle rw={rw} state={state} disabled={locked} />
           <InboundFields rw={rw} state={state} disabled={locked} />
         </GlassCard>
         <div className="flex min-w-0 flex-col gap-3">
-          <GlassCard aria-label="LAN hosts by name" className="flex flex-col gap-2.5">
-            <CardHeader title="LAN hosts by name" detail="the collision-free way in" aside={<span className="font-mono text-caption text-t3">{filledHosts} / {MAX_HOSTS}</span>} className="mb-0" />
+          <GlassCard aria-label={t("LAN hosts by name")} className="flex flex-col gap-2.5">
+            <CardHeader title={t("LAN hosts by name")} detail={t("the collision-free way in")} aside={<span className="font-mono text-caption text-t3">{filledHosts} / {MAX_HOSTS}</span>} className="mb-0" />
             <p className="text-xs leading-relaxed text-t2"><WithCode text={HOSTS_NOTE} /></p>
             <HostRows state={state} disabled={locked} />
           </GlassCard>
-          <GlassCard aria-label="Routed subnets" className="flex flex-col gap-2.5">
-            <CardHeader title="Routed subnets" aside={<span className="text-caption text-t3">management /24 + segment /24</span>} className="mb-0" />
+          <GlassCard aria-label={t("Routed subnets")} className="flex flex-col gap-2.5">
+            <CardHeader title={t("Routed subnets")} aside={<span className="text-caption text-t3">{t("management /24 + segment /24")}</span>} className="mb-0" />
             <SubnetFields rw={rw} state={state} disabled={locked} />
           </GlassCard>
         </div>
       </div>
-      <div className="grid items-start gap-3 md:grid-cols-[minmax(0,8fr)_minmax(0,4fr)]">
-        <GlassCard aria-label="Clients" className="flex min-w-0 flex-col gap-2.5">
-          <CardHeader title="Clients" detail="one per device" aside={<span className="font-mono text-caption text-t3">{rw.clients.length} / {MAX_CLIENTS}</span>} className="mb-0" />
+      <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-[minmax(0,8fr)_minmax(0,4fr)]">
+        <GlassCard aria-label={t("Clients")} className="flex min-w-0 flex-col gap-2.5">
+          <CardHeader title={t("Clients")} detail={t("one per device")} aside={<span className="font-mono text-caption text-t3">{rw.clients.length} / {MAX_CLIENTS}</span>} className="mb-0" />
           <p className="text-xs leading-relaxed text-t2">{CLIENTS_NOTE}</p>
           <ClientsTable clients={rw.clients} actions={clientActions} />
           <AddClientForm actions={clientActions} count={rw.clients.length} />
         </GlassCard>
-        <GlassCard aria-label="Router checklist">
-          <CardHeader title="Router checklist" detail="not automated" />
+        <GlassCard aria-label={t("Router checklist")}>
+          <CardHeader title={t("Router checklist")} detail={t("not automated")} />
           <RwChecklist port={rw.port} />
         </GlassCard>
       </div>
@@ -163,39 +164,39 @@ function RwPhone({ rw, state, save, clientActions, locked, filledHosts }: RwPart
     <div className="flex flex-col gap-3 [&_input]:scroll-mb-44">
       <GatewayChangedNotice state={state} />
       <RwAlerts rw={rw} state={state} />
-      <GlassCard aria-label="Remote access" className="flex flex-col gap-2">
-        <CardHeader title="Remote access" aside={rw.live ? <Chip tone="ok">live</Chip> : null} className="mb-0" />
+      <GlassCard aria-label={t("Remote access")} className="flex flex-col gap-2">
+        <CardHeader title={t("Remote access")} aside={rw.live ? <Chip tone="ok">{t("live")}</Chip> : null} className="mb-0" />
         <EnableToggle rw={rw} state={state} disabled={locked} />
       </GlassCard>
-      <section aria-label="Clients" className="flex flex-col gap-2">
+      <section aria-label={t("Clients")} className="flex flex-col gap-2">
         <div className="flex items-center gap-2 px-1">
-          <h2 className="text-title font-bold text-t1">Clients</h2>
+          <h2 className="text-title font-bold text-t1">{t("Clients")}</h2>
           <span className="font-mono text-caption text-t3">{rw.clients.length} / {MAX_CLIENTS}</span>
-          <Button size="sm" data-add-client className="ml-auto" disabled={locked || rw.clients.length >= MAX_CLIENTS} onClick={() => setAdding(true)}><Plus size={14} aria-hidden />Add client</Button>
+          <Button size="sm" data-add-client className="ml-auto" disabled={locked || rw.clients.length >= MAX_CLIENTS} onClick={() => setAdding(true)}><Plus size={14} aria-hidden />{t("Add client")}</Button>
         </div>
         <ClientCards clients={rw.clients} actions={clientActions} />
       </section>
       {adding ? <AddClientSheet actions={clientActions} count={rw.clients.length} onClose={() => setAdding(false)} /> : null}
       <GlassCard className="flex flex-col px-4 py-1">
-        <EditorSection title="Remote Access Inbound" note="VLESS · XTLS-Vision · Reality" collapsible={false} open onToggle={() => {}}>
+        <EditorSection title={t("Remote Access Inbound")} note="VLESS · XTLS-Vision · Reality" collapsible={false} open onToggle={() => {}}>
           <InboundFields rw={rw} state={state} disabled={locked} />
         </EditorSection>
-        <EditorSection title="LAN hosts by name" note="the collision-free way in" summary={`${filledHosts} / ${MAX_HOSTS}`} {...section("hosts")}>
+        <EditorSection title={t("LAN hosts by name")} note={t("the collision-free way in")} summary={`${filledHosts} / ${MAX_HOSTS}`} {...section("hosts")}>
           <p className="text-xs leading-relaxed text-t2"><WithCode text={HOSTS_NOTE} /></p>
           <HostRows state={state} disabled={locked} />
         </EditorSection>
-        <EditorSection title="Routed subnets" note="management /24 + segment /24" summary={rw.routed_nets.join(", ")} {...section("subnets")}>
+        <EditorSection title={t("Routed subnets")} note={t("management /24 + segment /24")} summary={rw.routed_nets.join(", ")} {...section("subnets")}>
           <SubnetFields rw={rw} state={state} disabled={locked} />
         </EditorSection>
-        <EditorSection title="Router checklist" note="not automated" summary="3 steps" {...section("checklist")}>
+        <EditorSection title={t("Router checklist")} note={t("not automated")} summary={t("{n} {n|step|steps}", { n: 3 })} {...section("checklist")}>
           <RwChecklist port={rw.port} collapsible />
         </EditorSection>
       </GlassCard>
       <div className={state.dirty ? "glass sticky bottom-24 z-20 bg-solid p-2.5" : "contents"}>
         {state.dirty ? (
           <div className="flex items-center justify-end gap-2">
-            <span className="mr-auto text-caption font-semibold text-warn">● unsaved changes</span>
-            <Button size="sm" disabled={locked} onClick={state.discard}>Discard</Button>
+            <span className="mr-auto text-caption font-semibold text-warn">{t("● unsaved changes")}</span>
+            <Button size="sm" disabled={locked} onClick={state.discard}>{t("Discard")}</Button>
             <PhoneSave save={save} />
           </div>
         ) : null}
@@ -208,7 +209,7 @@ function RwPhone({ rw, state, save, clientActions, locked, filledHosts }: RwPart
 function PhoneSave({ save }: { save: RwSave }) {
   const writing = useWriting(RW_WRITE);
   const connectionBusy = useConnectionBusy();
-  return <Button size="sm" variant="primary" disabled={writing || connectionBusy} onClick={() => void save.save()}>{save.saving ? "Saving…" : "Save"}</Button>;
+  return <Button size="sm" variant="primary" disabled={writing || connectionBusy} onClick={() => void save.save()}>{save.saving ? t("Saving…") : t("Save")}</Button>;
 }
 
 /**
@@ -222,13 +223,13 @@ export function RemoteAccess() {
   useRefetchOnChange(status.data ? `${status.data.active_node_id}|${status.data.running}` : null, RW_KEYS);
   return (
     <div className="flex flex-col gap-3">
-      {rw.data && !writing ? staleNotice([rw], "Remote access did not refresh") : null}
+      {rw.data && !writing ? staleNotice([rw], t("Remote access did not refresh")) : null}
       {rw.data ? (
         <RemoteAccessEditor rw={rw.data} />
       ) : rw.isError ? (
-        <ErrorState message="Remote access did not load" onRetry={() => void rw.refetch()} />
+        <ErrorState message={t("Remote access did not load")} onRetry={() => void rw.refetch()} />
       ) : (
-        <div aria-busy className="grid gap-3 md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+        <div aria-busy className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
           <Skeleton className="h-96" />
           <Skeleton className="h-96" />
         </div>

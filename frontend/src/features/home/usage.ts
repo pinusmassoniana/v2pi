@@ -2,14 +2,15 @@
 // unit-tested; the gateway does the summing, this decides what it reads as.
 import type { TrafficUsage } from "../../api/client";
 import { compactBytes } from "../../lib/format";
+import { t } from "../../i18n";
 
 export const USAGE_NOTE =
-  "Tunnelled traffic only, counted on the gateway's own clock. A day ends at its midnight, not yours.";
+  t("Tunnelled traffic only, counted on the gateway's own clock. A day ends at its midnight, not yours.");
 
 export const CAP_NOTE =
-  "The cap is a figure to watch, not a limit: nothing is throttled or disconnected when it is passed.";
+  t("The cap is a figure to watch, not a limit: nothing is throttled or disconnected when it is passed.");
 
-export const NO_CAP = "no monthly cap set";
+export const NO_CAP = t("no monthly cap set");
 
 export type CapTone = "ok" | "warn" | "bad";
 
@@ -28,22 +29,25 @@ export function capFraction(used: number, capBytes: number): number | null {
 
 /** "18.4 GB of 100 GB · resets on the 5th", or what there is when no cap is set. */
 export function capText(usage: Pick<TrafficUsage, "month" | "cap_bytes" | "cap_reset_day">): string {
-  if (usage.cap_bytes <= 0) return `${compactBytes(usage.month)} this month · ${NO_CAP}`;
-  return `${compactBytes(usage.month)} of ${compactBytes(usage.cap_bytes)} · resets on the ${ordinal(usage.cap_reset_day)}`;
+  if (usage.cap_bytes <= 0) return t("{used} this month · no monthly cap set", { used: compactBytes(usage.month) });
+  return t("{used} of {cap} · resets on the {nth}", {
+    used: compactBytes(usage.month), cap: compactBytes(usage.cap_bytes), nth: ordinal(usage.cap_reset_day),
+  });
 }
 
 export function ordinal(day: number): string {
-  const suffix = day % 10 === 1 && day !== 11 ? "st" : day % 10 === 2 && day !== 12 ? "nd" : day % 10 === 3 && day !== 13 ? "rd" : "th";
-  return `${day}${suffix}`;
+  if (day % 10 === 1 && day !== 11) return t("{day}st", { day });
+  if (day % 10 === 2 && day !== 12) return t("{day}nd", { day });
+  return day % 10 === 3 && day !== 13 ? t("{day}rd", { day }) : t("{day}th", { day });
 }
 
 /** The four figures the card shows, in the order it shows them. */
 export function usageRows(usage: TrafficUsage): { key: string; label: string; value: string }[] {
   return [
-    { key: "today", label: "Today", value: compactBytes(usage.today) },
-    { key: "week", label: "Last 7 days", value: compactBytes(usage.week) },
-    { key: "month", label: "This month", value: compactBytes(usage.month) },
-    { key: "last_month", label: "Last month", value: compactBytes(usage.last_month) },
+    { key: "today", label: t("Today"), value: compactBytes(usage.today) },
+    { key: "week", label: t("Last 7 days"), value: compactBytes(usage.week) },
+    { key: "month", label: t("This month"), value: compactBytes(usage.month) },
+    { key: "last_month", label: t("Last month"), value: compactBytes(usage.last_month) },
   ];
 }
 

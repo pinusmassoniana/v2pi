@@ -11,6 +11,7 @@ import type { SortDir, SortKey } from "./list";
 import { NetworkUse, NodeRowActions, type NodeMenuCallbacks } from "./NodeRowActions";
 import { ActiveLine, ActiveRealPill, Egress, FailBadge, ProbePill, StaleBadge } from "./probe";
 import { detailLinkSearch } from "./search";
+import { t } from "../../i18n";
 
 export interface ReorderControls {
   busy: boolean;
@@ -90,17 +91,17 @@ const NodeRow = memo(function NodeRow({ node, first, last, health, active, activ
     >
       {selected !== null ? (
         <td className={cn(cell, "w-px")}>
-          <input type="checkbox" aria-label={`Select ${node.name}`} checked={selected} onChange={() => onToggle(node.id)} className="size-4 accent-g2" />
+          <input type="checkbox" aria-label={t("Select {name}", { name: node.name })} checked={selected} onChange={() => onToggle(node.id)} className="size-4 accent-g2" />
         </td>
       ) : null}
       <td className={cn(cell, "min-w-0")}>
         <div className="flex items-start gap-2">
           {reorder ? (
             <span className="flex shrink-0 flex-col">
-              <Button size="icon" variant="ghost" className="size-6" aria-label={`Move ${node.name} up`} disabled={first || reorder.busy} onClick={() => reorder.onMove(node.id, -1)}>
+              <Button size="icon" variant="ghost" className="size-6" aria-label={t("Move {name} up", { name: node.name })} disabled={first || reorder.busy} onClick={() => reorder.onMove(node.id, -1)}>
                 <ChevronUp size={14} aria-hidden />
               </Button>
-              <Button size="icon" variant="ghost" className="size-6" aria-label={`Move ${node.name} down`} disabled={last || reorder.busy} onClick={() => reorder.onMove(node.id, 1)}>
+              <Button size="icon" variant="ghost" className="size-6" aria-label={t("Move {name} down", { name: node.name })} disabled={last || reorder.busy} onClick={() => reorder.onMove(node.id, 1)}>
                 <ChevronDown size={14} aria-hidden />
               </Button>
             </span>
@@ -140,7 +141,7 @@ const NodeRow = memo(function NodeRow({ node, first, last, health, active, activ
 });
 
 const SORTABLE: readonly { key: SortKey; label: string; className?: string }[] = [
-  { key: "name", label: "Name" }, { key: "address", label: "Address" },
+  { key: "name", label: t("Name") }, { key: "address", label: t("Address") },
 ];
 
 function SortHeader({ label, sortKey, sort, dir, onSort, className }: { label: string; sortKey: SortKey; sort: SortKey; dir: SortDir; onSort: (key: SortKey) => void; className?: string }) {
@@ -160,14 +161,14 @@ export function NodeTable({ rows, health, activeId, activeSince, connection, den
   const plain = "px-2.5 py-2 font-semibold uppercase tracking-[.07em]";
   return (
     <div className="glass overflow-x-auto">
-      <table aria-label="Nodes" data-dense={dense || undefined} className="w-full text-left text-xs">
+      <table aria-label={t("Nodes")} data-dense={dense || undefined} className="w-full text-left text-xs">
         <thead className="text-2xs text-t3">
           <tr>
             {selection ? (
               <th scope="col" className="w-px px-2.5 py-2">
                 <input
                   type="checkbox"
-                  aria-label="Select all shown"
+                  aria-label={t("Select all shown")}
                   checked={selection.state === "all"}
                   ref={(input) => { if (input) input.indeterminate = selection.state === "some"; }}
                   onChange={selection.onToggleAll}
@@ -176,15 +177,15 @@ export function NodeTable({ rows, health, activeId, activeSince, connection, den
               </th>
             ) : null}
             {SORTABLE.map((column) => <SortHeader key={column.key} label={column.label} sortKey={column.key} sort={sort} dir={dir} onSort={onSort} />)}
-            <th scope="col" className={cn(plain, WIDE)}>Port</th>
-            <th scope="col" className={cn(plain, WIDE)}>Transport</th>
+            <th scope="col" className={cn(plain, WIDE)}>{t("Port")}</th>
+            <th scope="col" className={cn(plain, WIDE)}>{t("Transport")}</th>
             <SortHeader label="TCP" sortKey="tcp" sort={sort} dir={dir} onSort={onSort} />
             <SortHeader label="HTTP" sortKey="http" sort={sort} dir={dir} onSort={onSort} />
-            <th scope="col" className={plain}>Real</th>
-            <th scope="col" className={cn(plain, NARROW)}>Egress</th>
-            <th scope="col" className={cn(plain, MEDIUM)}>Trend</th>
-            <th scope="col" className={cn(plain, MEDIUM)}>Checked</th>
-            <th scope="col" className="px-2.5 py-2"><span className="sr-only">Actions</span></th>
+            <th scope="col" className={plain}>{t("Real")}</th>
+            <th scope="col" className={cn(plain, NARROW)}>{t("Egress")}</th>
+            <th scope="col" className={cn(plain, MEDIUM)}>{t("Trend")}</th>
+            <th scope="col" className={cn(plain, MEDIUM)}>{t("Checked")}</th>
+            <th scope="col" className="px-2.5 py-2"><span className="sr-only">{t("Actions")}</span></th>
           </tr>
         </thead>
         <tbody>

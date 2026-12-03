@@ -8,6 +8,7 @@ import { ReadError } from "../../components/ui/States";
 import { notifyOk } from "../../components/ui/Toaster";
 import { presetStagedMessage, stagePreset } from "./profileForm";
 import type { ProfileEditorState } from "./useProfileEditor";
+import { t } from "../../i18n";
 
 /** T4: stage a preset into the editor, after the dirty guard. `compact` is the phone footer's icon button. */
 export function PresetMenu({ editor, compact = false }: { editor: ProfileEditorState; compact?: boolean }) {
@@ -26,9 +27,9 @@ export function PresetMenu({ editor, compact = false }: { editor: ProfileEditorS
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           {compact ? (
-            <Button size="icon" aria-label="Stage preset" disabled={!presets.data}><Menu size={16} aria-hidden /></Button>
+            <Button size="icon" aria-label={t("Stage preset")} disabled={!presets.data}><Menu size={16} aria-hidden /></Button>
           ) : (
-            <Button size="sm" disabled={!presets.data}>Stage preset… <ChevronDown size={14} aria-hidden className="text-t3" /></Button>
+            <Button size="sm" disabled={!presets.data}>{t("Stage preset…")} <ChevronDown size={14} aria-hidden className="text-t3" /></Button>
           )}
         </DropdownMenuTrigger>
         <DropdownMenuContent onCloseAutoFocus={onCloseAutoFocus} align="start" className="min-w-72">
@@ -37,7 +38,7 @@ export function PresetMenu({ editor, compact = false }: { editor: ProfileEditorS
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
-      <ReadError query={presets} message="Presets did not load" />
+      <ReadError query={presets} message={t("Presets did not load")} />
     </>
   );
 }

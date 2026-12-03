@@ -9,8 +9,9 @@ import { notifyError, notifyOk } from "../../components/ui/Toaster";
 import { nodeLabel } from "../../lib/nodeHealth";
 import { Elapsed } from "../../components/data/Elapsed";
 import { bestScope, inScope, mergeHealth, probeScope, type GroupKey } from "./list";
+import { t } from "../../i18n";
 
-export const NO_CONNECTABLE = "No connectable node in this group";
+export const NO_CONNECTABLE = t("No connectable node in this group");
 
 export interface GroupActionsProps {
   group: GroupKey;
@@ -64,7 +65,7 @@ function useTestAll(shown: readonly Node[]) {
       }
     },
     onSuccess: ({ total, failed, lastError }) => {
-      if (failed > 0) notifyError(null, `Test all: ${failed} of ${total} probes failed, ${errText(lastError, "probe failed")}`);
+      if (failed > 0) notifyError(null, t("Test all: {failed} of {total} probes failed, {error}", { failed, total, error: errText(lastError, t("probe failed")) }));
     },
   });
   // `remaining` answers within the same render as a click this instance made; `running` (the shared cache) is
@@ -91,13 +92,13 @@ export function GroupActions({ group, shown, nodes, offline }: GroupActionsProps
     mutationKey: PING_KEY,
     mutationFn: (kind: "tcp" | "http") => (kind === "tcp" ? probeTcp(probeScope(group)) : probeHttp(probeScope(group))),
     onSuccess: (rows) => queryClient.setQueryData<NodeHealth[]>(keys.nodeHealth, rows),
-    onError: (error, kind) => notifyError(error, `${kind === "tcp" ? "TCP" : "HTTP"} ping failed`),
+    onError: (error, kind) => notifyError(error, t("{kind} ping failed", { kind: kind === "tcp" ? "TCP" : "HTTP" })),
   });
   const best = useMutation({
     mutationKey: CONNECTION_WRITE,
     mutationFn: () => connectBestWrite(bestScope(group)),
-    onSuccess: (result) => notifyOk(`Connected to ${nodeLabel(nodes, result.node_id)}`),
-    onError: (error) => (error instanceof ApiError && error.status === 404 ? notifyError(null, NO_CONNECTABLE) : notifyError(error, "connect best failed")),
+    onSuccess: (result) => notifyOk(t("Connected to {name}", { name: nodeLabel(nodes, result.node_id) })),
+    onError: (error) => (error instanceof ApiError && error.status === 404 ? notifyError(null, NO_CONNECTABLE) : notifyError(error, t("connect best failed"))),
   });
 
   // The lock (and which kind, and since when) reads the shared mutation cache, not this `ping` instance's own
@@ -119,28 +120,28 @@ export function GroupActions({ group, shown, nodes, offline }: GroupActionsProps
 
   return (
     <>
-      <Button size="sm" aria-label={pinging === "tcp" ? undefined : "TCP ping"} disabled={pinging !== null || groupEmpty} onClick={() => ping.mutate("tcp")}>
+      <Button size="sm" aria-label={pinging === "tcp" ? undefined : t("TCP ping")} disabled={pinging !== null || groupEmpty} onClick={() => ping.mutate("tcp")}>
         <Radar size={14} aria-hidden className="hidden md:inline" />
-        {pinging === "tcp" ? <>Pinging… <Elapsed since={pingingSince!} /></> : <>TCP<span className="hidden md:inline"> ping</span></>}
+        {pinging === "tcp" ? <>{t("Pinging…")} <Elapsed since={pingingSince!} /></> : <>TCP<span className="hidden md:inline">{t(" ping")}</span></>}
       </Button>
-      <Button size="sm" aria-label={pinging === "http" ? undefined : "HTTP ping"} disabled={pinging !== null || groupEmpty} onClick={() => ping.mutate("http")}>
+      <Button size="sm" aria-label={pinging === "http" ? undefined : t("HTTP ping")} disabled={pinging !== null || groupEmpty} onClick={() => ping.mutate("http")}>
         <Gauge size={14} aria-hidden className="hidden md:inline" />
-        {pinging === "http" ? <>Pinging… <Elapsed since={pingingSince!} /></> : <>HTTP<span className="hidden md:inline"> ping</span></>}
+        {pinging === "http" ? <>{t("Pinging…")} <Elapsed since={pingingSince!} /></> : <>HTTP<span className="hidden md:inline">{t(" ping")}</span></>}
       </Button>
-      <Button size="sm" aria-label={testing ? undefined : "Test all (real)"} disabled={testing || shown.length === 0} onClick={() => testAll.run()}>
+      <Button size="sm" aria-label={testing ? undefined : t("Test all (real)")} disabled={testing || shown.length === 0} onClick={() => testAll.run()}>
         <Activity size={14} aria-hidden className="hidden md:inline" />
-        {testing ? (testAll.remaining > 0 ? `Testing ${testAll.remaining}…` : "Testing…") : <>Test all<span className="hidden md:inline"> (real)</span></>}
+        {testing ? (testAll.remaining > 0 ? t("Testing {n}…", { n: testAll.remaining }) : t("Testing…")) : <>{t("Test all")}<span className="hidden md:inline">{t(" (real)")}</span></>}
       </Button>
       <Button
         size="sm"
         variant="primary"
-        aria-label={best.isPending ? undefined : "Connect best"}
-        title={offline ? "Gateway unreachable" : "Connect to the healthiest node in this group"}
+        aria-label={best.isPending ? undefined : t("Connect best")}
+        title={offline ? t("Gateway unreachable") : t("Connect to the healthiest node in this group")}
         disabled={offline || connectionBusy || groupEmpty}
         onClick={() => best.mutate()}
       >
         <Zap size={14} aria-hidden className="hidden md:inline" />
-        {best.isPending ? "Connecting…" : <><span className="md:hidden">Best</span><span className="hidden md:inline">Connect best</span></>}
+        {best.isPending ? t("Connecting…") : <><span className="md:hidden">{t("Best")}</span><span className="hidden md:inline">{t("Connect best")}</span></>}
       </Button>
     </>
   );

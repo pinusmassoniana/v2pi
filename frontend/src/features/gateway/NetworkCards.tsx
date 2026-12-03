@@ -9,6 +9,7 @@ import { Pill } from "../../components/ui/Pill";
 import { killSwitchState } from "../../lib/network";
 import { leaseKey, leaseLeft, sortLeases } from "./leases";
 import { KILL_SWITCH_CAPTION, networkWarnings } from "./networkForm";
+import { t } from "../../i18n";
 
 /** W1: one banner per condition the host reports, above everything else. None of them can be dismissed. */
 export function NetworkAlerts({ network }: { network: Network }) {
@@ -33,10 +34,10 @@ export function KillSwitchState({ network, stagedOff }: { network: Network; stag
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs text-t2">{KILL_SWITCH_CAPTION[state.label]}</p>
-        <Pill tone={state.tone} dot>{state.label}</Pill>
+        <Pill tone={state.tone} dot>{t(state.label)}</Pill>
       </div>
       <p role="status" className={disarming ? "self-start" : "sr-only"}>
-        {disarming ? <Chip tone="warn" plain>will disarm on Apply</Chip> : null}
+        {disarming ? <Chip tone="warn" plain>{t("will disarm on Apply")}</Chip> : null}
       </p>
     </div>
   );
@@ -46,9 +47,9 @@ export function KillSwitchState({ network, stagedOff }: { network: Network; stag
 export function LeasesList({ network, cards = false }: { network: Network; cards?: boolean }) {
   const now = useNow();
   const leases = sortLeases(network.status.clients);
-  if (leases.length === 0) return <p className="text-sm text-t3">No active leases.</p>;
+  if (leases.length === 0) return <p className="text-sm text-t3">{t("No active leases.")}</p>;
   return (
-    <ul aria-label="Leases" className={cards ? "flex flex-col gap-2" : "flex flex-col divide-y divide-line"}>
+    <ul aria-label={t("Leases")} className={cards ? "flex flex-col gap-2" : "flex flex-col divide-y divide-line"}>
       {leases.map((lease) => (
         <li
           key={leaseKey(lease)}
@@ -65,8 +66,8 @@ export function LeasesList({ network, cards = false }: { network: Network; cards
 
 export function LeasesCard({ network, className }: { network: Network; className?: string }) {
   return (
-    <GlassCard aria-label="DHCP leases" className={className}>
-      <CardHeader title="DHCP leases" detail={`${network.status.dhcp_clients} active`} aside={<Chip tone="ok">live</Chip>} />
+    <GlassCard aria-label={t("DHCP leases")} className={className}>
+      <CardHeader title={t("DHCP leases")} detail={t("{n} active", { n: network.status.dhcp_clients })} aside={<Chip tone="ok">{t("live")}</Chip>} />
       <LeasesList network={network} />
     </GlassCard>
   );
@@ -74,7 +75,7 @@ export function LeasesCard({ network, className }: { network: Network; className
 
 /** W5: the router steps built from the saved plan — numbered steps, never checks: the gateway verifies none of them. */
 export function Checklist({ network, collapsible = false }: { network: Network; collapsible?: boolean }) {
-  if (network.recommendations.length === 0) return <p className="text-sm text-t3">No router actions outstanding.</p>;
+  if (network.recommendations.length === 0) return <p className="text-sm text-t3">{t("No router actions outstanding.")}</p>;
   return (
     <StepList
       collapsible={collapsible}
@@ -86,8 +87,8 @@ export function Checklist({ network, collapsible = false }: { network: Network; 
 
 export function ChecklistCard({ network }: { network: Network }) {
   return (
-    <GlassCard aria-label="Router checklist">
-      <CardHeader title="Router checklist" detail="the one box v2pi never touches" aside={<span className="text-caption text-t3">from the saved plan · changes after Apply</span>} />
+    <GlassCard aria-label={t("Router checklist")}>
+      <CardHeader title={t("Router checklist")} detail={t("the one box v2pi never touches")} aside={<span className="text-caption text-t3">{t("from the saved plan · changes after Apply")}</span>} />
       <Checklist network={network} />
     </GlassCard>
   );

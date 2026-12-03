@@ -3,6 +3,7 @@ import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import { FieldShell } from "../../components/ui/Field";
 import { cn } from "../../lib/cn";
 import { parseCsv } from "./rwForm";
+import { t } from "../../i18n";
 
 export interface CsvChipsFieldProps {
   label: string;
@@ -57,7 +58,7 @@ export function CsvChipsField({ label, hint, placeholder, values, saved, onChang
             disabled && "opacity-60",
           )}
         >
-          <ul aria-label={`${label} list`} className="contents">
+          <ul aria-label={t("{label} list", { label })} className="contents">
             {values.map((value) => (
               <li
                 key={value}
@@ -70,7 +71,7 @@ export function CsvChipsField({ label, hint, placeholder, values, saved, onChang
                 <span className="truncate">{value}</span>
                 <button
                   type="button"
-                  aria-label={`Remove ${item} ${value}`}
+                  aria-label={t("Remove {item} {value}", { item, value })}
                   disabled={disabled}
                   onClick={() => onChange(values.filter((other) => other !== value))}
                   className="grid size-4 place-items-center rounded text-t3 hover:text-t1 focus-visible:outline-2 focus-visible:outline-g2"

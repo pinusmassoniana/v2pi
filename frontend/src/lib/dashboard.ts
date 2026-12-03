@@ -1,5 +1,6 @@
 // Pure, unit-tested helpers for Home › Overview, kept out of the components so they are testable.
 import type { Subscription } from "../api/client";
+import { t } from "../i18n";
 
 export interface SubWarn { name: string; text: string; level: "warn" | "bad"; }
 
@@ -12,14 +13,14 @@ export function subWarnings(subs: Subscription[], nowSec: number): SubWarn[] {
     if (!s.enabled) continue;
     if (s.expire_at && s.expire_at > 0) {
       const days = (s.expire_at - nowSec) / 86400;
-      if (days <= 0) out.push({ name: s.name, text: "expired", level: "bad" });
-      else if (days <= 3) out.push({ name: s.name, text: `expires in ${Math.ceil(days)}d`, level: "warn" });
+      if (days <= 0) out.push({ name: s.name, text: t("expired"), level: "bad" });
+      else if (days <= 3) out.push({ name: s.name, text: t("expires in {n}d", { n: Math.ceil(days) }), level: "warn" });
     }
     if (s.total_bytes && s.total_bytes > 0) {
       const used = (s.up_bytes ?? 0) + (s.down_bytes ?? 0);
       const pct = used / s.total_bytes;
-      if (pct >= 1) out.push({ name: s.name, text: "data cap reached", level: "bad" });
-      else if (pct >= 0.8) out.push({ name: s.name, text: `${Math.round(pct * 100)}% of data cap`, level: "warn" });
+      if (pct >= 1) out.push({ name: s.name, text: t("data cap reached"), level: "bad" });
+      else if (pct >= 0.8) out.push({ name: s.name, text: t("{pct}% of data cap", { pct: Math.round(pct * 100) }), level: "warn" });
     }
   }
   return out;
@@ -39,7 +40,7 @@ export function sparkPath(values: number[], w: number, h: number): string {
 /** Compact "Xs / Xm / Xh ago" from an epoch-seconds timestamp (audit feature A). */
 export function agoLabel(epochSec: number, nowSec: number): string {
   const s = Math.max(0, Math.floor(nowSec - epochSec));
-  if (s < 60) return `${s}s ago`;
+  if (s < 60) return t("{n}s ago", { n: s });
   const m = Math.floor(s / 60);
-  return m < 60 ? `${m}m ago` : `${Math.floor(m / 60)}h ago`;
+  return m < 60 ? t("{n}m ago", { n: m }) : t("{n}h ago", { n: Math.floor(m / 60) });
 }

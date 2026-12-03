@@ -10,9 +10,10 @@ import {
   NO_ANSWER, RESTART_CONFIRM, appliedMessage, applyRefusedMessage, detailField, formToNetworkPatch, networkToForm, poolIssue, restartConfirmNeeded,
 } from "./networkForm";
 import type { NetworkFormState } from "./useNetworkForm";
+import { t } from "../../i18n";
 
 interface ApplyVariables {
-  patch: Required<NetworkPatch>;
+  patch: Required<Omit<NetworkPatch, "lan_access_enabled">>;
   /** IPv6 was flipped while the tunnel ran: the gateway restarts it. */
   ipv6Restarted: boolean;
 }
@@ -59,9 +60,9 @@ export function useNetworkApply(network: Network, state: NetworkFormState): Netw
         notifyWarn(NO_ANSWER);
         void invalidateRefused(queryClient);
       } else if (!(error instanceof ApiError && error.status === 422)) {
-        notifyError(error, "apply failed");
+        notifyError(error, t("apply failed"));
       } else if (!shown.current) {
-        notifyError(error, "apply refused");
+        notifyError(error, t("apply refused"));
       }
     },
   });
@@ -74,7 +75,7 @@ export function useNetworkApply(network: Network, state: NetworkFormState): Netw
     setFormError(null);
     if (poolIssue(values)) return;
     if (restartConfirmNeeded(network, values, knownStatus(queryClient))) {
-      if (!(await confirm(RESTART_CONFIRM, { confirmLabel: "Apply to host", danger: false }))) return;
+      if (!(await confirm(RESTART_CONFIRM, { confirmLabel: t("Apply to host"), danger: false }))) return;
     }
     // Another connection write may have started while the question was open (or since the button was drawn).
     if (isConnectionBusy(queryClient)) {

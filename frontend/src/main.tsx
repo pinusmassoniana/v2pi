@@ -7,10 +7,12 @@ import { AuthGate } from "./app/auth";
 import { RouterMount, router } from "./app/router";
 import { ConfirmDialog } from "./components/ui/ConfirmDialog";
 import { Toaster } from "./components/ui/Toaster";
+import { getLang } from "./i18n";
 import { applyTheme, getStoredTheme, resolveInitialTheme } from "./lib/theme";
 
 // Reconcile what the inline script in index.html set, and persist a default on first run.
 applyTheme(resolveInitialTheme(getStoredTheme(), "dark"));
+document.documentElement.lang = getLang();
 
 const queryClient = createQueryClient();
 

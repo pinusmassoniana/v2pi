@@ -22,6 +22,7 @@ import { ReadError, type ReadQuery } from "../../components/ui/States";
 import { notifyError, notifyOk, notifyWarn } from "../../components/ui/Toaster";
 import { cn } from "../../lib/cn";
 import { DESKTOP_QUERY, useMediaQuery } from "../../lib/media";
+import { t } from "../../i18n";
 import { NO_ANSWER } from "../gateway/networkForm";
 import {
   MISMATCH, TIMEOUT_MESSAGE, WRONG_CURRENT, idleTimeoutMessage, parseIdleTimeout, passwordChangedMessage, passwordConfirm,
@@ -33,13 +34,12 @@ import { ScopesCard, TokenFormCard, TokenSheet, TokensCard, useTokens } from "./
 
 const EMPTY: PasswordFormValues = { current: "", next: "", confirm: "" };
 /** The handler adopts the new epoch, so the session that made the change survives — say so before it runs. */
-const THIS_DEVICE_STAYS = "This browser stays signed in.";
+const THIS_DEVICE_STAYS = t("This browser stays signed in.");
 const STRENGTH_BARS: Record<string, number> = { weak: 1, ok: 2, good: 3, strong: 4 };
-const SESSION_NOTE =
-  "Signs you out after this long with no activity. An open, visible tab keeps polling, so this measures time with the " +
-  "panel closed or in the background.";
-const SESSION_HINT =
-  "Changing it does not end current sessions. 0 turns it off.";
+const SESSION_NOTE = t(
+  "Signs you out after this long with no activity. An open, visible tab keeps polling, so this measures time with the panel closed or in the background.",
+);
+const SESSION_HINT = t("Changing it does not end current sessions. 0 turns it off.");
 
 /**
  * The strength hint as a bar plus its word — the word is real visible text, not only the bar.
@@ -62,7 +62,7 @@ export function StrengthMeter({ password }: { password: string }) {
           <span key={step} className={cn("h-1 w-4 rounded-full", step <= filled ? tone : "bg-glass-2")} />
         ))}
       </span>
-      <span className="text-caption text-t3">{word}</span>
+      <span className="text-caption text-t3">{t(word)}</span>
     </span>
   );
 }
@@ -112,31 +112,31 @@ export function usePasswordChange(tokenCount: number | undefined) {
     onSuccess: () => {
       // Reset, not clear-by-hand: later polls must be able to update the form again.
       reset(EMPTY);
-      setResult({ ok: true, text: "password changed" });
+      setResult({ ok: true, text: t("password changed") });
       notifyOk(passwordChangedMessage(tokenCount));
     },
     onError: (error) => {
       if (isNoAnswer(error)) {
         // The rotation may have committed: nothing is cleared, and the token list is re-read.
         notifyWarn(NO_ANSWER);
-        setResult({ ok: false, text: "no answer yet" });
+        setResult({ ok: false, text: t("no answer yet") });
         void queryClient.invalidateQueries({ queryKey: keys.tokens });
         return;
       }
       if (error instanceof ApiError && error.status === 403 && error.message === WRONG_CURRENT) {
-        setError("current", { message: WRONG_CURRENT }, { shouldFocus: true });
-        setResult({ ok: false, text: WRONG_CURRENT });
+        setError("current", { message: t("current password incorrect") }, { shouldFocus: true });
+        setResult({ ok: false, text: t("current password incorrect") });
         return;
       }
-      notifyError(error, "change failed");
-      setResult({ ok: false, text: error instanceof ApiError ? error.message : "change failed" });
+      notifyError(error, t("change failed"));
+      setResult({ ok: false, text: error instanceof ApiError ? error.message : t("change failed") });
     },
   });
 
   async function submit() {
     if (!(await form.trigger(undefined, { shouldFocus: true }))) return;
     const values = form.getValues();
-    if (!(await confirm(`${passwordConfirm(tokenCount)}\n\n${THIS_DEVICE_STAYS}`, { confirmLabel: "Change password" }))) return;
+    if (!(await confirm(`${passwordConfirm(tokenCount)}\n\n${THIS_DEVICE_STAYS}`, { confirmLabel: t("Change password") }))) return;
     // The question was open while anything could have started: check again before sending.
     if (isTokenBusy(queryClient)) return void notifyError(null, TOKEN_BUSY);
     if (isSettingsBusy(queryClient)) return void notifyError(null, SETTINGS_BUSY);
@@ -160,37 +160,42 @@ export function PasswordCard({ password, tokenCount }: { password: ReturnType<ty
   useUnsavedGuard(password.dirty);
   const type = shown ? "text" : "password";
   return (
-    <GlassCard aria-label="Password">
+    <GlassCard aria-label={t("Password")}>
       <CardHeader
-        title="Password"
+        title={t("Password")}
         aside={
           <Button size="sm" variant="ghost" aria-pressed={shown} onClick={() => setShown((value) => !value)}>
-            {shown ? "Hide" : "Show"}
+            {shown ? t("Hide") : t("Show")}
           </Button>
         }
       />
+      <form
+        noValidate
+        onSubmit={(event) => { event.preventDefault(); if (isValid && !password.busy) void password.submit(); }}
+      >
       <div className="flex flex-col gap-2.5">
         <TextField
-          label="Current password" type={type} autoComplete="current-password" disabled={password.busy}
+          label={t("Current password")} type={type} autoComplete="current-password" disabled={password.busy}
           error={errors.current?.message} {...register("current")}
         />
         <TextField
-          label="New password" type={type} autoComplete="new-password" disabled={password.busy}
+          label={t("New password")} type={type} autoComplete="new-password" disabled={password.busy}
           hint={<StrengthMeter password={next} />} error={errors.next?.message} {...register("next")}
         />
         <TextField
-          label="Confirm new password" type={type} autoComplete="new-password" disabled={password.busy}
+          label={t("Confirm new password")} type={type} autoComplete="new-password" disabled={password.busy}
           error={errors.confirm?.message} {...register("confirm")}
         />
         <p className="text-caption leading-relaxed text-t3">{passwordNote(tokenCount)}</p>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
-        <ResultLine result={result ?? (errors.confirm?.message === MISMATCH ? { ok: false, text: "passwords do not match" } : null)} className="min-w-0 flex-1" />
-        <Button disabled={password.busy} onClick={password.clear}>Clear</Button>
-        <Button variant="danger" disabled={!isValid || password.busy} onClick={() => void password.submit()}>
-          {password.saving ? "Changing…" : "Change password"}
+        <ResultLine result={result ?? (errors.confirm?.message === MISMATCH ? { ok: false, text: t("passwords do not match") } : null)} className="min-w-0 flex-1" />
+        <Button disabled={password.busy} onClick={password.clear}>{t("Clear")}</Button>
+        <Button type="submit" variant="danger" disabled={!isValid || password.busy}>
+          {password.saving ? t("Changing…") : t("Change password")}
         </Button>
       </div>
+      </form>
     </GlassCard>
   );
 }
@@ -227,7 +232,7 @@ export function useIdleTimeout(settings: Settings | undefined) {
         setTyped(null);
       }
       if (isNoAnswer(error)) notifyWarn(NO_ANSWER);
-      else notifyError(error, "idle timeout was not saved");
+      else notifyError(error, t("idle timeout was not saved"));
       void queryClient.invalidateQueries({ queryKey: keys.settings });
     },
   });
@@ -254,11 +259,11 @@ export function SessionCard({ timeout, settings, phone = false }: {
   phone?: boolean;
 }) {
   return (
-    <GlassCard aria-label="Session">
-      <CardHeader title="Session" aside={<Chip plain>{phone ? "saved on change" : "saved as soon as you change it"}</Chip>} />
+    <GlassCard aria-label={t("Session")}>
+      <CardHeader title={t("Session")} aside={<Chip plain>{phone ? t("saved on change") : t("saved as soon as you change it")}</Chip>} />
       <TextField
-        label="Idle timeout"
-        hint="(minutes, 0 = off)"
+        label={t("Idle timeout")}
+        hint={t("(minutes, 0 = off)")}
         type="number"
         inputMode="numeric"
         min={0}
@@ -269,7 +274,7 @@ export function SessionCard({ timeout, settings, phone = false }: {
         onBlur={timeout.commit}
         onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) timeout.commit(); }}
       />
-      {settings ? <ReadError query={settings} message="Settings did not load. The saved idle timeout is unknown" className="mt-1" /> : null}
+      {settings ? <ReadError query={settings} message={t("Settings did not load. The saved idle timeout is unknown")} className="mt-1" /> : null}
       <p className="mt-2 text-caption leading-relaxed text-t2">{SESSION_NOTE}</p>
       <p className="mt-2 text-caption leading-relaxed text-t3">{SESSION_HINT}</p>
     </GlassCard>
@@ -310,7 +315,7 @@ export function Access() {
   if (!desktop) return <AccessPhone password={passwordState} timeout={timeout} settings={settings} tokens={tokens} list={list} tokenCount={tokenCount} nowSec={nowSec} />;
   return (
     <div className="flex flex-col gap-3">
-      <div className="grid gap-3 md:grid-cols-[5fr_7fr] md:items-start">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:items-start">
         <div className="flex flex-col gap-3">
           <PasswordCard password={passwordState} tokenCount={tokenCount} />
           <SessionCard timeout={timeout} settings={settings} />

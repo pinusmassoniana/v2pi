@@ -8,6 +8,8 @@ import { GlassCard } from "../../components/ui/GlassCard";
 import { EmptyState, ErrorState, Skeleton } from "../../components/ui/States";
 import { chartStale, peakOf, probeFor } from "./derive";
 import { useTrafficSeries, type TrafficSeries } from "./useTrafficSeries";
+import { t } from "../../i18n";
+import { withSlot } from "./slot";
 
 export interface ThroughputCardProps {
   windowSec: TrafficWindowSec;
@@ -26,20 +28,20 @@ export function ThroughputCard({ windowSec, onWindowChange, series, activeNodeId
   let body: ReactNode = null;
   if (series.disabled) {
     body = (
-      <EmptyState title="Traffic stats are off">
-        Turn them on in <Link to="/system/panel" className="font-semibold text-t1 underline">System › Panel</Link>.
+      <EmptyState title={t("Traffic stats are off")}>
+        {withSlot(t("Turn them on in {slot}."), <Link to="/system/panel" className="font-semibold text-t1 underline">{t("System › Panel")}</Link>)}
       </EmptyState>
     );
   } else if (series.error) {
-    body = <ErrorState message="Traffic history did not load" onRetry={series.retry} />;
+    body = <ErrorState message={t("Traffic history did not load")} onRetry={series.retry} />;
   } else if (series.pending) {
     body = <Skeleton className="h-[204px]" />;
   }
   return (
-    <GlassCard aria-label="Throughput" className={className}>
-      <CardHeader title="Throughput" />
+    <GlassCard aria-label={t("Throughput")} className={className}>
+      <CardHeader title={t("Throughput")} />
       {series.liveHistoryFailed ? (
-        <ErrorState role="status" message="Traffic history did not load. Showing live samples only" onRetry={series.refillHistory} />
+        <ErrorState role="status" message={t("Traffic history did not load. Showing live samples only")} onRetry={series.refillHistory} />
       ) : null}
       <TrafficChart
         samples={series.samples}

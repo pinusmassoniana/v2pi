@@ -1,4 +1,5 @@
 // System › Logs: the four sources, what they are, and the client-side filter. Pure and unit-tested.
+import { t } from "../../i18n";
 
 export interface LogSource {
   value: string;
@@ -13,10 +14,10 @@ export interface LogSource {
 }
 
 export const LOG_SOURCES: readonly LogSource[] = [
-  { value: "app", label: "app", origin: "data/app.log", emptyByConfig: false },
-  { value: "xray-stderr", label: "xray output", origin: "in memory · redacted, last 8 KB", emptyByConfig: false },
-  { value: "xray-error", label: "xray error file", origin: "data/xray-error.log", emptyByConfig: true },
-  { value: "xray-access", label: "xray access file", origin: "data/xray-access.log", emptyByConfig: true },
+  { value: "app", label: t("app"), origin: "data/app.log", emptyByConfig: false },
+  { value: "xray-stderr", label: t("xray output"), origin: t("in memory · redacted, last 8 KB"), emptyByConfig: false },
+  { value: "xray-error", label: t("xray error file"), origin: "data/xray-error.log", emptyByConfig: true },
+  { value: "xray-access", label: t("xray access file"), origin: "data/xray-access.log", emptyByConfig: true },
 ];
 
 /** The screen opens here, not on the backend's `xray-error` default, which is one of the two permanently empty files. */
@@ -91,9 +92,9 @@ export function shortTime(time: string): string {
   return time.includes(" ") ? time.slice(time.indexOf(" ") + 1) : time;
 }
 
-export const EMPTY_BY_CONFIG =
-  'This one is empty by configuration: the panel builds xray with "loglevel": "warning", "access": "none" and no ' +
-  "error path, so xray writes neither file. Its output is in xray output instead.";
+export const EMPTY_BY_CONFIG = t(
+  'This one is empty by configuration: the panel builds xray with "loglevel": "warning", "access": "none" and no error path, so xray writes neither file. Its output is in xray output instead.',
+);
 
 /**
  * What an empty pane says. `logs.tail` answers `[]` for a missing file, an unreadable one and an empty one alike, so
@@ -105,41 +106,43 @@ export const EMPTY_BY_CONFIG =
 export function emptyMessage(source: string): string {
   if (logSource(source)?.emptyByConfig) return EMPTY_BY_CONFIG;
   if (source === "xray-stderr") {
-    return "Nothing to show. Xray has not written anything yet, typically because it has not run since the panel started.";
+    return t("Nothing to show. Xray has not written anything yet, typically because it has not run since the panel started.");
   }
-  return "Nothing to show. This log is empty, or the gateway has no file for it yet.";
+  return t("Nothing to show. This log is empty, or the gateway has no file for it yet.");
 }
 
 /** Only `xray-stderr` is a character-capped tail, so only it can start mid-line. */
 export function truncationNote(source: string): string | null {
   if (source !== "xray-stderr") return null;
-  return "the panel keeps the last 8 KB of xray's output, so the first line here can be a fragment";
+  return t("the panel keeps the last 8 KB of xray's output, so the first line here can be a fragment");
 }
 
-export const LOGS_EXPLAINER =
-  "xray output is the panel's own redacted copy of what xray printed, and the only place xray's errors live. xray error " +
-  "file and xray access file are files xray is not configured to write, so they answer empty until that changes.";
+export const LOGS_EXPLAINER = t(
+  "xray output is the panel's own redacted copy of what xray printed, and the only place xray's errors live. xray error file and xray access file are files xray is not configured to write, so they answer empty until that changes.",
+);
 
-export const LOGS_REDACTION_NOTE =
-  "The app log can name interfaces, addresses and the commands the panel runs on the host. It is not redacted.";
+export const LOGS_REDACTION_NOTE = t(
+  "The app log can name interfaces, addresses and the commands the panel runs on the host. It is not redacted.",
+);
 
 /** Design §2's "Logs · auto-refresh copy" — pinned word for word, rendered under the toolbar next to Auto-refresh. */
 export function autoRefreshNote(): string {
-  return "Reloads every 5 s while on. Leaving the screen turns it off.";
+  return t("Reloads every 5 s while on. Leaving the screen turns it off.");
 }
 
 /** Before Load: the screen reads nothing on its own, and says what pressing it will do. */
 export function beforeLoadMessage(lines: number): string {
-  return `Press Load to read the last ${lines} lines.`;
+  return t("Press Load to read the last {n} lines.", { n: lines });
 }
 
 /** The footer's first segment: how much of what was loaded is on screen, and under which filter. */
 export function showingLabel(shown: number, total: number, query: string): string {
-  const head = `showing ${shown} of ${total} lines`;
-  return query.trim() ? `${head} · filter “${query.trim()}”` : head;
+  return query.trim()
+    ? t("showing {shown} of {total} lines · filter “{query}”", { shown, total, query: query.trim() })
+    : t("showing {shown} of {total} lines", { shown, total });
 }
 
 /** The footer's last segment. Download writes what the pane shows, not everything that was loaded. */
 export function downloadNote(shown: number, total: number): string {
-  return `Download writes the ${shown} lines you are looking at, not all ${total}`;
+  return t("Download writes the {shown} lines you are looking at, not all {total}", { shown, total });
 }

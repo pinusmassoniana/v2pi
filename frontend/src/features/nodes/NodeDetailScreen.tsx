@@ -8,6 +8,7 @@ import { SERVERS, groupOf, type GroupKey } from "./list";
 import { NodeDetailBody } from "./NodeDetail";
 import { NodeDialogs, useNodeDialogs } from "./NodeDialogs";
 import { listState, toSearch, type NodesSearch } from "./search";
+import { t } from "../../i18n";
 
 interface DetailProps {
   nodeId: number;
@@ -28,7 +29,7 @@ function DetailSheet({ nodeId, search }: DetailProps) {
   const nodes = useQuery(queries.nodes());   // the list underneath already polls it; this only reads the title/group
   const node = nodes.data?.find((item) => item.id === nodeId);
   const group = node ? groupOf(node) : undefined;
-  const title = node?.name ?? (nodes.data ? "Node not found" : "Node");
+  const title = node?.name ?? (nodes.data ? t("Node not found") : t("Node"));
   const dialogs = useNodeDialogs();
   return (
     <>
@@ -54,13 +55,13 @@ function DetailPage({ nodeId, search }: DetailProps) {
   const subs = useQuery(queries.subs());   // the group's name only; read once
   const node = nodes.data?.find((item) => item.id === nodeId);
   const group = node ? groupOf(node) : undefined;
-  const groupName = group === undefined ? null : group === SERVERS ? "Servers" : subs.data?.find((sub) => sub.id === group)?.name;
+  const groupName = group === undefined ? null : group === SERVERS ? t("Servers") : subs.data?.find((sub) => sub.id === group)?.name;
   const dialogs = useNodeDialogs();
   return (
     <div className="flex flex-col gap-3">
       <Link to="/nodes" search={listSearch(search, group)} className="inline-flex min-h-11 items-center gap-1.5 self-start text-sm font-semibold text-t2 hover:text-t1">
         <ArrowLeft size={16} aria-hidden />
-        Servers{groupName ? ` · ${groupName}` : ""}
+        {t("Servers")}{groupName ? ` · ${groupName}` : ""}
       </Link>
       {/* Keyed by node, as in DetailSheet. */}
       <NodeDetailBody key={nodeId} nodeId={nodeId} showName menu={dialogs.menu} />

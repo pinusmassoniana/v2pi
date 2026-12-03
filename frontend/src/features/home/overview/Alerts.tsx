@@ -10,6 +10,7 @@ import { notifyError, notifyOk } from "../../../components/ui/Toaster";
 import { cn } from "../../../lib/cn";
 import { agoLabel, subWarnings } from "../../../lib/dashboard";
 import { failoverBanner, hasConfigDrift, readFailoverDismissed, writeFailoverDismissed } from "../derive";
+import { t } from "../../../i18n";
 
 export interface AlertsProps {
   status: Status | undefined;
@@ -31,8 +32,8 @@ export function Alerts({ status, subs, subsFailed = false, onRetrySubs, activeLa
   const reload = useMutation({
     mutationKey: CONNECTION_WRITE,
     mutationFn: (nodeId: number) => apply(nodeId),
-    onSuccess: () => notifyOk("Config reloaded"),
-    onError: (error) => notifyError(error, "reload failed"),
+    onSuccess: () => notifyOk(t("Config reloaded")),
+    onError: (error) => notifyError(error, t("reload failed")),
   });
 
   const nowMs = serverNow();
@@ -54,18 +55,18 @@ export function Alerts({ status, subs, subsFailed = false, onRetrySubs, activeLa
       {drift ? (
         <AlertBanner
           tone="bad"
-          title="Config drift"
-          text="· xray is running a different config than the one on disk"
+          title={t("Config drift")}
+          text={t("· xray is running a different config than the one on disk")}
           className="md:col-span-3"
-          action={{ label: "Reload config", busyLabel: "Reloading…", busy: reload.isPending, disabled: connectionBusy, onClick: reloadActive }}
+          action={{ label: t("Reload config"), busyLabel: t("Reloading…"), busy: reload.isPending, disabled: connectionBusy, onClick: reloadActive }}
         />
       ) : null}
       {failoverAt !== null ? (
         <AlertBanner
           tone="warn"
           icon="⇄"
-          title="Auto-failover"
-          text={`to ${activeLabel} · ${agoLabel(failoverAt, nowMs / 1000)}`}
+          title={t("Auto-failover")}
+          text={t("to {node} · {ago}", { node: activeLabel, ago: agoLabel(failoverAt, nowMs / 1000) })}
           onDismiss={() => {
             setDismissed(failoverAt);
             writeFailoverDismissed(failoverAt);
@@ -76,16 +77,16 @@ export function Alerts({ status, subs, subsFailed = false, onRetrySubs, activeLa
         <AlertBanner
           tone="warn"
           icon="◷"
-          title="Subscriptions"
-          text="did not load, so expiry and data-cap warnings are unknown"
-          action={onRetrySubs ? { label: "Retry", onClick: onRetrySubs } : undefined}
+          title={t("Subscriptions")}
+          text={t("did not load, so expiry and data-cap warnings are unknown")}
+          action={onRetrySubs ? { label: t("Retry"), onClick: onRetrySubs } : undefined}
         />
       ) : null}
       {warnings.length > 0 ? (
-        <AlertBanner tone={warnings.some((w) => w.level === "bad") ? "bad" : "warn"} icon="◷" title="Subscriptions">
+        <AlertBanner tone={warnings.some((w) => w.level === "bad") ? "bad" : "warn"} icon="◷" title={t("Subscriptions")}>
           <div className="mt-1 flex flex-wrap gap-1.5">
             {warnings.map((w) => (
-              <Chip key={`${w.name}-${w.text}`} tone={w.level} plain title={`Subscription ${w.name}`}>{w.name}: {w.text}</Chip>
+              <Chip key={`${w.name}-${w.text}`} tone={w.level} plain title={t("Subscription {name}", { name: w.name })}>{w.name}: {w.text}</Chip>
             ))}
           </div>
         </AlertBanner>

@@ -19,6 +19,7 @@ import { Sheet, SheetContent } from "../../components/ui/Sheet";
 import { EmptyState } from "../../components/ui/States";
 import { notifyError, notifyOk, notifyWarn } from "../../components/ui/Toaster";
 import { copyText } from "../../lib/clipboard";
+import { t } from "../../i18n";
 import { NO_ANSWER } from "../gateway/networkForm";
 import {
   ALREADY_GONE, EXPIRY_CHOICES, EXPIRY_LABELS, FINISH_COPYING, SCOPE_COPY, TOKEN_SCOPES, expiresAt, expiryBadge,
@@ -27,15 +28,16 @@ import {
 } from "./tokenForm";
 
 const EMPTY: TokenFormValues = { name: "", scope: "monitor", expiry: "never" };
-const SCOPE_HELPER = "monitor is enough for a dashboard and cannot read any secret";
-const CREATE_FOOTER = "the secret is shown once, right after it is created";
-const TOKENS_FOOTER_1 =
-  "Last used is stamped at most once a minute, so a token used seconds ago can still read “—”. An expired token is " +
-  "refused before the stamp, so it never gets one.";
-const TOKENS_FOOTER_2 = "the prefix is not a secret; the secret itself is only ever shown once";
-const SECRET_NOTE =
-  "Copy it now, it is shown only once. The gateway keeps only its hash. If you lose it, revoke this token and issue another.";
-const SECRET_WARN_TITLE = "Leaving this screen loses the secret.";
+const SCOPE_HELPER = t("monitor is enough for a dashboard and cannot read any secret");
+const CREATE_FOOTER = t("the secret is shown once, right after it is created");
+const TOKENS_FOOTER_1 = t(
+  "Last used is stamped at most once a minute, so a token used seconds ago can still read “—”. An expired token is refused before the stamp, so it never gets one.",
+);
+const TOKENS_FOOTER_2 = t("the prefix is not a secret; the secret itself is only ever shown once");
+const SECRET_NOTE = t(
+  "Copy it now, it is shown only once. The gateway keeps only its hash. If you lose it, revoke this token and issue another.",
+);
+const SECRET_WARN_TITLE = t("Leaving this screen loses the secret.");
 
 /** G7: the token list's two writes, and the secret the create answers with — which exists nowhere else. */
 export function useTokens() {
@@ -73,7 +75,7 @@ export function useTokens() {
         void queryClient.invalidateQueries({ queryKey: ["tokens"] });
         return;
       }
-      notifyError(error, "create failed");
+      notifyError(error, t("create failed"));
     },
   });
 
@@ -92,7 +94,7 @@ export function useTokens() {
         void queryClient.invalidateQueries({ queryKey: ["tokens"] });
         return;
       }
-      notifyError(error, "revoke failed");
+      notifyError(error, t("revoke failed"));
     },
   });
 
@@ -103,7 +105,7 @@ export function useTokens() {
   useEffect(() => () => { setSecret(null); resetCreate(); }, [resetCreate]);
 
   async function askRevoke(token: ApiToken) {
-    if (!(await confirm(revokeConfirm(token), { confirmLabel: "Revoke" }))) return;
+    if (!(await confirm(revokeConfirm(token), { confirmLabel: t("Revoke") }))) return;
     if (isTokenBusy(queryClient)) return void notifyError(null, TOKEN_BUSY);
     revoke.mutate({ token });
   }
@@ -126,8 +128,8 @@ export type TokensState = ReturnType<typeof useTokens>;
 
 export function ScopesCard() {
   return (
-    <GlassCard aria-label="Scopes">
-      <CardHeader title="Scopes" detail="what a token can actually do" />
+    <GlassCard aria-label={t("Scopes")}>
+      <CardHeader title={t("Scopes")} detail={t("what a token can actually do")} />
       <ul className="flex flex-col gap-2.5">
         {SCOPE_COPY.map((row) => (
           <li key={row.scope} className="flex items-start gap-2.5">
@@ -151,21 +153,21 @@ export function SecretPanel({ tokens }: { tokens: TokensState }) {
       await copyText(secret.token);
       setCopied(true);
     } catch (error) {
-      notifyError(error, "copy failed");
+      notifyError(error, t("copy failed"));
     }
   }
   return (
-    <div role="group" aria-label={`New token ${secret.name}`} className="flex flex-col gap-2.5">
+    <div role="group" aria-label={t("New token {name}", { name: secret.name })} className="flex flex-col gap-2.5">
       <div className="flex items-center gap-2">
-        <Pill tone="warn">shown once</Pill>
-        <p className="min-w-0 truncate text-caption font-semibold text-t1">New token “{secret.name}” · {scopeLabel(secret.scope)}</p>
+        <Pill tone="warn">{t("shown once")}</Pill>
+        <p className="min-w-0 truncate text-caption font-semibold text-t1">{t("New token “{name}” · {scope}", { name: secret.name, scope: scopeLabel(secret.scope) })}</p>
       </div>
       <p className="text-caption leading-relaxed text-t2">{SECRET_NOTE}</p>
       <p className="select-all break-all rounded-xl border border-line bg-glass px-3 py-2 font-mono text-caption text-t1">{secret.token}</p>
       <AlertBanner tone="warn" title={SECRET_WARN_TITLE} />
       <div className="flex flex-wrap justify-end gap-2">
-        <Button onClick={() => void copy()}>{copied ? "Copied ✓" : "Copy"}</Button>
-        <Button variant="primary" onClick={tokens.dismissSecret}>Done</Button>
+        <Button onClick={() => void copy()}>{copied ? t("Copied ✓") : t("Copy")}</Button>
+        <Button variant="primary" onClick={tokens.dismissSecret}>{t("Done")}</Button>
       </div>
     </div>
   );
@@ -196,13 +198,13 @@ export function TokenFormFields({ form }: { form: ReturnType<typeof useTokenForm
   const { control, register, errors, expiry, nowMs } = form;
   return (
     <>
-      <TextField label="Name" hint="(1–64 characters)" placeholder="a name for this token" error={errors.name?.message} {...register("name")} />
+      <TextField label={t("Name")} hint={t("(1–64 characters)")} placeholder={t("a name for this token")} error={errors.name?.message} {...register("name")} />
       <Controller
         control={control}
         name="expiry"
         render={({ field }) => (
           <SegmentedField
-            legend="Token expiry"
+            legend={t("Token expiry")}
             options={EXPIRY_CHOICES.map((choice) => ({ value: choice, label: EXPIRY_LABELS[choice] }))}
             value={field.value}
             onValueChange={field.onChange}
@@ -215,7 +217,7 @@ export function TokenFormFields({ form }: { form: ReturnType<typeof useTokenForm
         name="scope"
         render={({ field }) => (
           <SegmentedField
-            legend="Token scope"
+            legend={t("Token scope")}
             options={TOKEN_SCOPES.map((scope) => ({ value: scope, label: scopeLabel(scope) }))}
             value={field.value}
             onValueChange={field.onChange}
@@ -230,10 +232,10 @@ export function TokenFormFields({ form }: { form: ReturnType<typeof useTokenForm
 export function TokenFormCard({ tokens }: { tokens: TokensState }) {
   const form = useTokenForm(tokens);
   return (
-    <GlassCard aria-label="New API token">
+    <GlassCard aria-label={t("New API token")}>
       <CardHeader
-        title="New API token"
-        aside={<Button size="icon" variant="ghost" aria-label="Close" onClick={tokens.closeForm}>×</Button>}
+        title={t("New API token")}
+        aside={<Button size="icon" variant="ghost" aria-label={t("Close")} onClick={tokens.closeForm}>×</Button>}
       />
       {tokens.secret ? (
         <SecretPanel tokens={tokens} />
@@ -242,9 +244,9 @@ export function TokenFormCard({ tokens }: { tokens: TokensState }) {
           <TokenFormFields form={form} />
           <div className="mt-1 flex flex-wrap items-center gap-2 border-t border-line pt-3">
             <p className="min-w-0 flex-1 text-caption text-t3">{CREATE_FOOTER}</p>
-            <Button onClick={tokens.closeForm}>Cancel</Button>
+            <Button onClick={tokens.closeForm}>{t("Cancel")}</Button>
             <Button variant="primary" disabled={!form.isValid || tokens.busy} onClick={() => void form.submit()}>
-              {tokens.create.isPending ? "Creating…" : "Create token"}
+              {tokens.create.isPending ? t("Creating…") : t("Create token")}
             </Button>
           </div>
         </div>
@@ -270,7 +272,7 @@ export function TokenSheet({ tokens, open, onOpenChange }: { tokens: TokensState
   const close = (next: boolean) => { if (!next) { tokens.dismissSecret(); form.discard(); } onOpenChange(next); };
   return (
     <Sheet open={open} dirty={form.dirty} onOpenChange={close}>
-      <SheetContent title="New token" onEscapeKeyDown={keepSecretOnScreen} onPointerDownOutside={keepSecretOnScreen}>
+      <SheetContent title={t("New token")} onEscapeKeyDown={keepSecretOnScreen} onPointerDownOutside={keepSecretOnScreen}>
         <div className="flex flex-col gap-2.5">
           {tokens.secret ? <SecretPanel tokens={tokens} /> : <TokenFormFields form={form} />}
           {tokens.secret ? <p className="text-caption text-t3">{FINISH_COPYING}</p> : <p className="text-caption text-t3">{CREATE_FOOTER}</p>}
@@ -281,7 +283,7 @@ export function TokenSheet({ tokens, open, onOpenChange }: { tokens: TokensState
               disabled={!form.isValid || tokens.busy || tokens.secret !== null}
               onClick={() => void form.submit()}
             >
-              {tokens.create.isPending ? "Creating…" : "Create token"}
+              {tokens.create.isPending ? t("Creating…") : t("Create token")}
             </Button>
           </div>
         </div>
@@ -301,18 +303,18 @@ export function TokenCard({ token, tokens, nowSec }: { token: ApiToken; tokens: 
         <Pill className="shrink-0">{scopeLabel(token.scope)}</Pill>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button size="icon" variant="ghost" className="ml-auto" aria-label={`More actions for ${token.name}`}>⋯</Button>
+            <Button size="icon" variant="ghost" className="ml-auto" aria-label={t("More actions for {name}", { name: token.name })}>⋯</Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent onCloseAutoFocus={menu.onCloseAutoFocus}>
-            <DropdownMenuItem disabled={tokens.busy} onSelect={() => menu.after(() => void tokens.askRevoke(token))}>Revoke…</DropdownMenuItem>
+            <DropdownMenuItem disabled={tokens.busy} onSelect={() => menu.after(() => void tokens.askRevoke(token))}>{t("Revoke…")}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
       <p className="truncate font-mono text-caption text-t3">
-        {token.prefix} · created {localDate(token.created_at)} · last used {lastUsedLabel(token.last_used_at)}
+        {token.prefix} · {t("created {date}", { date: localDate(token.created_at) })} · {t("last used {date}", { date: lastUsedLabel(token.last_used_at) })}
       </p>
       <p className="text-caption text-t3">
-        {token.expires_at ? `expires ${expiryLabel(token.expires_at)}` : "never expires"}
+        {token.expires_at ? t("expires {date}", { date: expiryLabel(token.expires_at) }) : t("never expires")}
         {badge ? <Pill tone="warn" className="ml-1.5">{badge}</Pill> : null}
       </p>
     </li>
@@ -333,42 +335,42 @@ function TokenRow({ token, tokens, nowSec }: { token: ApiToken; tokens: TokensSt
         {badge ? <Pill tone="warn" className="ml-1.5">{badge}</Pill> : null}
       </td>
       <td className="px-2 py-2 text-right">
-        <Button size="sm" variant="danger" aria-label={`Revoke ${token.name}`} disabled={tokens.busy} onClick={() => void tokens.askRevoke(token)}>
-          Revoke
+        <Button size="sm" variant="danger" aria-label={t("Revoke {name}", { name: token.name })} disabled={tokens.busy} onClick={() => void tokens.askRevoke(token)}>
+          {t("Revoke")}
         </Button>
       </td>
     </tr>
   );
 }
 
-const COLUMNS = ["Name", "Scope", "Prefix", "Created", "Last used", "Expires"];
+const COLUMNS = [t("Name"), t("Scope"), t("Prefix"), t("Created"), t("Last used"), t("Expires")];
 
 export function TokensCard({ list, tokens, nowSec, phone = false }: { list: UseQueryResult<ApiToken[]>; tokens: TokensState; nowSec: number; phone?: boolean }) {
-  const fallback = cardFallback([list], "API tokens did not load");
+  const fallback = cardFallback([list], t("API tokens did not load"));
   const rows = list.data ?? [];
   return (
-    <GlassCard aria-label="API tokens">
+    <GlassCard aria-label={t("API tokens")}>
       <CardHeader
-        title="API tokens"
-        detail={list.data ? `${rows.length} issued` : undefined}
-        aside={<Button size="sm" disabled={tokens.busy} onClick={tokens.openForm}>Create token</Button>}
+        title={t("API tokens")}
+        detail={list.data ? t("{n} issued", { n: rows.length }) : undefined}
+        aside={<Button size="sm" disabled={tokens.busy} onClick={tokens.openForm}>{t("Create token")}</Button>}
       />
       {fallback ?? (rows.length === 0 ? (
-        <EmptyState title="No tokens yet." />
+        <EmptyState title={t("No tokens yet.")} />
       ) : phone ? (
-        <ul aria-label="Tokens" className="flex flex-col gap-2">
+        <ul aria-label={t("Tokens")} className="flex flex-col gap-2">
           {rows.map((token) => <TokenCard key={token.id} token={token} tokens={tokens} nowSec={nowSec} />)}
         </ul>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[42rem] border-collapse text-left">
-            <caption className="sr-only">API tokens</caption>
+            <caption className="sr-only">{t("API tokens")}</caption>
             <thead>
               <tr>
                 {COLUMNS.map((column) => (
                   <th key={column} scope="col" className="px-2 pb-1 text-2xs font-semibold uppercase tracking-[.07em] text-t3">{column}</th>
                 ))}
-                <th scope="col" className="px-2 pb-1"><span className="sr-only">Actions</span></th>
+                <th scope="col" className="px-2 pb-1"><span className="sr-only">{t("Actions")}</span></th>
               </tr>
             </thead>
             <tbody>

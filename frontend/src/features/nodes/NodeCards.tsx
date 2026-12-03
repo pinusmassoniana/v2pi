@@ -10,6 +10,7 @@ import type { NodeListProps } from "./NodeTable";
 import { NodeRowActions } from "./NodeRowActions";
 import { ActiveLine, ActiveRealPill, FailBadge, ProbePill, StaleBadge } from "./probe";
 import { detailLinkSearch } from "./search";
+import { t } from "../../i18n";
 
 interface CardProps {
   node: Node;
@@ -29,12 +30,12 @@ const noToggle = () => {};
 /** "real 42 ms · 5 s ago", "checked 12 min ago", or "not probed". The age ticks on its own (Ago). */
 function readingLine(health: NodeHealth | undefined): ReactNode {
   const checkedAt = health?.checked_at;
-  if (!everProbed(checkedAt)) return "not probed";
+  if (!everProbed(checkedAt)) return t("not probed");
   const reading = bestReading(health);
   return reading ? (
-    <>{reading.label} {reading.ms} ms · <Ago at={checkedAt} /></>
+    <>{t(reading.label)} {reading.ms} ms · <Ago at={checkedAt} /></>
   ) : (
-    <>checked <Ago at={checkedAt} /></>
+    <>{t("checked")} <Ago at={checkedAt} /></>
   );
 }
 
@@ -64,7 +65,7 @@ const NodeCard = memo(function NodeCard({ node, health, active, activeSince, con
         {selected !== null ? (
           <input
             type="checkbox"
-            aria-label={`Select ${node.name}`}
+            aria-label={t("Select {name}", { name: node.name })}
             checked={selected}
             onChange={() => onToggle(node.id)}
             className="pointer-events-auto mt-0.5 size-5 shrink-0 accent-g2"
@@ -80,7 +81,7 @@ const NodeCard = memo(function NodeCard({ node, health, active, activeSince, con
           <div className="mt-1.5 flex flex-wrap gap-1">
             <ProbePill label="TCP" ok={health?.last_tcp_ok} ms={health?.last_tcp_ms} />
             <ProbePill label="HTTP" ok={health?.last_http_ok} ms={health?.last_http_ms} />
-            {active ? <ActiveRealPill label="real" nodeId={node.id} health={health} /> : <ProbePill label="real" ok={health?.last_real_ok} ms={health?.last_real_ms} />}
+            {active ? <ActiveRealPill label={t("real")} nodeId={node.id} health={health} /> : <ProbePill label={t("real")} ok={health?.last_real_ok} ms={health?.last_real_ms} />}
           </div>
           <p className="mt-1 truncate text-caption text-t3">{readingLine(health)}</p>
         </div>
@@ -103,10 +104,10 @@ export function NodeCards({ rows, health, activeId, activeSince, connection, den
             onChange={selection.onToggleAll}
             className="size-5 accent-g2"
           />
-          Select all shown
+          {t("Select all shown")}
         </label>
       ) : null}
-      <ul aria-label="Nodes" data-dense={dense || undefined} className="flex flex-col gap-2">
+      <ul aria-label={t("Nodes")} data-dense={dense || undefined} className="flex flex-col gap-2">
         {rows.map((node) => (
           <NodeCard
             key={node.id}

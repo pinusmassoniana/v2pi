@@ -5,6 +5,7 @@ import { NO_MIMICRY } from "./profileForm";
 import { ActiveBadge, DefaultBadge, FEATURES, OnOff, usedBy } from "./ProfileParts";
 import { ProfileRowActions, type ProfileActionState } from "./ProfileRowActions";
 import type { ProfileRowCallbacks } from "./useProfileActions";
+import { t } from "../../i18n";
 
 export interface ProfileListProps extends ProfileActionState {
   profiles: readonly TuningProfile[];
@@ -47,15 +48,15 @@ const ProfileRow = memo(function ProfileRow({ profile, editing, actions, busy, c
 export function ProfilesTable({ profiles, editingId, actions, busy, connectionBusy, hasActiveNode }: ProfileListProps) {
   return (
     <div className="overflow-x-auto">
-      <table aria-label="Profiles" className="w-full min-w-[640px] text-left text-sm">
+      <table aria-label={t("Profiles")} className="w-full min-w-[640px] text-left text-sm">
         <thead className="text-2xs uppercase tracking-[.07em] text-t3">
           <tr>
-            <th scope="col" className="py-2.5 pl-3 pr-2 font-semibold">Name</th>
-            <th scope="col" className="px-2 font-semibold">Used by</th>
-            <th scope="col" className="px-2 font-semibold">Fingerprint</th>
+            <th scope="col" className="py-2.5 pl-3 pr-2 font-semibold">{t("Name")}</th>
+            <th scope="col" className="px-2 font-semibold">{t("Used by")}</th>
+            <th scope="col" className="px-2 font-semibold">{t("Fingerprint")}</th>
             {FEATURES.map(([label]) => <th key={label} scope="col" className="px-2 text-center font-semibold">{label}</th>)}
             <th scope="col" className="px-2 font-semibold">QUIC</th>
-            <th scope="col" className="pl-2 pr-3 text-right font-semibold">Actions</th>
+            <th scope="col" className="pl-2 pr-3 text-right font-semibold">{t("Actions")}</th>
           </tr>
         </thead>
         <tbody>

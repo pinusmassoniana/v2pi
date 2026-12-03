@@ -44,8 +44,9 @@ describe("Network › segment, options, leases and checklist", () => {
     expect(region("Gateway Segment")).toHaveTextContent("= the gateway IP");
     expect(region("Gateway Segment")).not.toHaveTextContent("unsaved changes");
 
-    const options = region("LAN access & IPv6");
-    expect(within(options).getByRole("switch", { name: "LAN access" })).toBeChecked();
+    const options = region("IPv6");
+    // LAN access belongs to the network's access card alone: a staged copy here would undo it on Apply.
+    expect(within(options).queryByRole("switch", { name: "LAN access" })).toBeNull();
     expect(within(options).getByRole("switch", { name: "IPv6 (tunnel)" })).toBeChecked();
     expect(options).toHaveTextContent("Flipping it while the tunnel runs restarts xray.");
     expect(within(within(options).getByRole("group", { name: "Segment IPv6 /64" })).getByRole("radio", { name: "static" })).toBeChecked();
@@ -84,8 +85,8 @@ describe("Network › segment, options, leases and checklist", () => {
     expect(region("DHCP leases")).toHaveTextContent("0 active");
     expect(region("DHCP leases")).toHaveTextContent("No active leases.");
     expect(region("Router checklist")).toHaveTextContent("No router actions outstanding.");
-    expect(region("LAN access & IPv6")).toHaveTextContent("prefix sourceunknown");
-    expect(region("LAN access & IPv6")).toHaveTextContent("v6 uplinkunknown");
+    expect(region("IPv6")).toHaveTextContent("prefix sourceunknown");
+    expect(region("IPv6")).toHaveTextContent("v6 uplinkunknown");
   });
 
   it("a load that failed is an error with Retry; a refresh that failed keeps the data and says so", async () => {
@@ -151,7 +152,7 @@ describe("Network › form rules", () => {
 
   it("IPv6 modes: static takes a /64, auto shows the observed prefix, ULA neither; IPv6 off hides the v6 fields", async () => {
     await openNetwork();
-    const options = region("LAN access & IPv6");
+    const options = region("IPv6");
     await userEvent.click(within(options).getByRole("radio", { name: "auto" }));
     expect(within(options).queryByLabelText("Static /64")).toBeNull();
     expect(options).toHaveTextContent("IPv6 prefixwaiting for a delegated prefix");
@@ -170,13 +171,13 @@ describe("Network › form rules", () => {
 
   it("with auto observed, the delegated prefix reads as the gateway reports it", async () => {
     await openNetwork({ ...withStatus({ ipv6_prefix: "2001:db8:77:2::/64", ipv6_prefix_source: "pd" }), segment: { ...GATEWAY_NETWORK.segment, ip6: "auto" } });
-    expect(region("LAN access & IPv6")).toHaveTextContent("IPv6 prefix2001:db8:77:2::/64");
-    expect(region("LAN access & IPv6")).toHaveTextContent("prefix sourcepd");
+    expect(region("IPv6")).toHaveTextContent("IPv6 prefix2001:db8:77:2::/64");
+    expect(region("IPv6")).toHaveTextContent("prefix sourcepd");
   });
 
   it("a v6 field holding an error stays on screen with IPv6 off, so the reason Apply is blocked is never hidden", async () => {
     await openNetwork({ ...GATEWAY_NETWORK, ipv6_enabled: false });
-    const options = region("LAN access & IPv6");
+    const options = region("IPv6");
     await userEvent.click(within(options).getByRole("switch", { name: "IPv6 (tunnel)" }));
     await waitFor(() => expect(within(options).getByLabelText("Client DNS (v6)")).toHaveValue("2606:4700:4700::1111"));
     await fill(within(options).getByLabelText("Client DNS (v6)"), "1.1.1.1");
@@ -220,7 +221,7 @@ describe("Network › kill-switch (W6)", () => {
 
   it("toggling only the kill-switch still revalidates the rest of the form, so a bad saved v6 field shows itself", async () => {
     await openNetwork({ ...GATEWAY_NETWORK, ipv6_enabled: false, segment: { ...GATEWAY_NETWORK.segment, client_dns6: "not-an-ipv6" } });
-    const options = region("LAN access & IPv6");
+    const options = region("IPv6");
     expect(within(options).queryByLabelText("Client DNS (v6)")).toBeNull();
 
     await userEvent.click(within(region("Kill-switch")).getByRole("switch", { name: "Fail-closed kill-switch" }));

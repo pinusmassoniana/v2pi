@@ -4,6 +4,7 @@
 import { z } from "zod";
 import type { Rw, RwIn } from "../../api/client";
 import { ipv4Number, ipv4Span, isIPv6Address } from "../../lib/ip";
+import { t } from "../../i18n";
 
 export interface HostRow {
   name: string;
@@ -97,10 +98,10 @@ export function focusIndexAfterRemove(index: number, previousCount: number): num
 
 /** rw_inbound.validate_hostname: a DNS name safe to put in the generated artifacts. */
 function hostnameIssue(name: string, what: string): string | null {
-  if (name === "") return `${what} must not be empty`;
-  if (name.length > MAX_DNS_NAME) return `${what} is longer than ${MAX_DNS_NAME} characters`;
+  if (name === "") return t("{what} must not be empty", { what });
+  if (name.length > MAX_DNS_NAME) return t("{what} is longer than {max} characters", { what, max: MAX_DNS_NAME });
   if (!ANY_HOSTNAME.test(name) || name.split(".").some((label) => label.length > 63)) {
-    return `${what} must be a host name (letters, digits, dashes and dots), got ${pyRepr(name)}`;
+    return t("{what} must be a host name (letters, digits, dashes and dots), got {value}", { what, value: pyRepr(name) });
   }
   return null;
 }
@@ -113,8 +114,8 @@ function pyInt(text: string): number | null {
 /** rw_inbound.validate_port, as the listen port field reads. */
 export function portIssue(raw: string): string | null {
   const port = pyInt(raw);
-  if (port === null) return `rw_port must be an integer, got ${pyRepr(raw.trim())}`;
-  return port >= 1 && port <= 65535 ? null : `rw_port out of range: ${port}`;
+  if (port === null) return t("rw_port must be an integer, got {value}", { value: pyRepr(raw.trim()) });
+  return port >= 1 && port <= 65535 ? null : t("rw_port out of range: {port}", { port });
 }
 
 /** rw_inbound.validate_endpoint: "", a bracketed IPv6 literal, an IPv4 address or a host name. */
@@ -122,10 +123,10 @@ export function endpointIssue(raw: string): string | null {
   const endpoint = raw.trim();
   if (endpoint === "") return null;
   if (endpoint.startsWith("[") && endpoint.endsWith("]")) {
-    return isIPv6Address(endpoint.slice(1, -1)) ? null : `the external endpoint has an invalid IPv6 literal: ${pyRepr(endpoint)}`;
+    return isIPv6Address(endpoint.slice(1, -1)) ? null : t("the external endpoint has an invalid IPv6 literal: {value}", { value: pyRepr(endpoint) });
   }
   if (ipv4Number(endpoint) !== null) return null;
-  return hostnameIssue(endpoint, "the external endpoint");
+  return hostnameIssue(endpoint, t("the external endpoint"));
 }
 
 /** rw_inbound.validate_dest: "" or host:port, the host a name or a bracketed IPv6 literal. */
@@ -135,16 +136,16 @@ export function destIssue(raw: string): string | null {
   const colon = dest.lastIndexOf(":");
   const host = colon < 0 ? "" : dest.slice(0, colon);
   const port = colon < 0 ? "" : dest.slice(colon + 1);
-  if (colon < 0 || host === "" || port === "") return `rw_dest must be host:port (e.g. www.microsoft.com:443), got ${pyRepr(dest)}`;
+  if (colon < 0 || host === "" || port === "") return t("rw_dest must be host:port (e.g. www.microsoft.com:443), got {value}", { value: pyRepr(dest) });
   if (host.startsWith("[") && host.endsWith("]")) {
-    if (!isIPv6Address(host.slice(1, -1))) return `rw_dest has an invalid IPv6 literal, got ${pyRepr(dest)}`;
+    if (!isIPv6Address(host.slice(1, -1))) return t("rw_dest has an invalid IPv6 literal, got {value}", { value: pyRepr(dest) });
   } else {
-    const issue = hostnameIssue(host.trim(), "the rw_dest host");
+    const issue = hostnameIssue(host.trim(), t("the rw_dest host"));
     if (issue) return issue;
   }
   const parsed = pyInt(port);
-  if (parsed === null) return `rw_dest port must be an integer, got ${pyRepr(port)}`;
-  return parsed >= 1 && parsed <= 65535 ? null : `rw_dest port out of range: ${parsed}`;
+  if (parsed === null) return t("rw_dest port must be an integer, got {value}", { value: pyRepr(port) });
+  return parsed >= 1 && parsed <= 65535 ? null : t("rw_dest port out of range: {port}", { port: parsed });
 }
 
 /** The dest as the backend stores it once valid: its host and the port as a plain number ("a.b:0443" → "a.b:443"). */
@@ -159,18 +160,18 @@ export function normalizedDest(raw: string): string {
 export function keyIssue(raw: string, which: "public" | "private"): string | null {
   const key = raw.trim();
   if (key === "") return null;
-  const what = `the Reality ${which} key`;
-  if (!B64_KEY.test(key)) return `${what} must be a base64 x25519 key, 43 characters, exactly as \`xray x25519\` prints it`;
+  const what = which === "public" ? t("the Reality public key") : t("the Reality private key");
+  if (!B64_KEY.test(key)) return t("{what} must be a base64 x25519 key, 43 characters, exactly as `xray x25519` prints it", { what });
   const bytes = atob(`${key.replace(/=$/, "").replace(/-/g, "+").replace(/_/g, "/")}=`).length;
-  return bytes === 32 ? null : `${what} must decode to 32 bytes, got ${bytes}`;
+  return bytes === 32 ? null : t("{what} must decode to 32 bytes, got {n}", { what, n: bytes });
 }
 
 export function serverNameIssue(name: string): string | null {
-  return hostnameIssue(name, "server name");
+  return hostnameIssue(name, t("server name"));
 }
 
 export function shortIdIssue(id: string): string | null {
-  return id.length % 2 === 0 && id.length >= 2 && id.length <= 16 && SHORT_ID.test(id) ? null : `short id must be 2-16 hex chars of even length, got ${pyRepr(id)}`;
+  return id.length % 2 === 0 && id.length >= 2 && id.length <= 16 && SHORT_ID.test(id) ? null : t("short id must be 2-16 hex chars of even length, got {value}", { value: pyRepr(id) });
 }
 
 /** One host row's problem (rw_inbound.validate_hosts, the half-filled check, and owner answer 3's duplicate). */
@@ -178,32 +179,32 @@ export function hostRowIssue(row: HostRow, earlier: readonly HostRow[]): { field
   const rawName = row.name.trim();
   const ip = row.ip.trim();
   if (!filledRow(row)) return null;
-  if (rawName === "" || ip === "") return { field: rawName === "" ? "name" : "ip", message: `host "${rawName || ip}" needs both a name and an IP` };
+  if (rawName === "" || ip === "") return { field: rawName === "" ? "name" : "ip", message: t('host "{host}" needs both a name and an IP', { host: rawName || ip }) };
   const name = normalizeHostName(rawName);
-  if (name.length > MAX_HOST_NAME) return { field: "name", message: `host name ${pyRepr(name)} is longer than ${MAX_HOST_NAME} characters` };
-  if (!DOTTED_HOSTNAME.test(name)) return { field: "name", message: `invalid host name ${pyRepr(name)} (need a dotted name, e.g. nas.v2pi)` };
+  if (name.length > MAX_HOST_NAME) return { field: "name", message: t("host name {name} is longer than {max} characters", { name: pyRepr(name), max: MAX_HOST_NAME }) };
+  if (!DOTTED_HOSTNAME.test(name)) return { field: "name", message: t("invalid host name {name} (need a dotted name, e.g. nas.v2pi)", { name: pyRepr(name) }) };
   if (name.endsWith(".local")) {
-    return { field: "name", message: `${pyRepr(name)}: the .local suffix is captured by mDNS on iOS/macOS and never reaches the tunnel; use another suffix (e.g. .v2pi)` };
+    return { field: "name", message: t("{name}: the .local suffix is captured by mDNS on iOS/macOS and never reaches the tunnel; use another suffix (e.g. .v2pi)", { name: pyRepr(name) }) };
   }
-  if (ipv4Number(ip) === null) return { field: "ip", message: `host ${pyRepr(name)} must map to an IPv4 address, got ${pyRepr(ip)}` };
-  if (earlier.some((other) => filledRow(other) && normalizeHostName(other.name) === name)) return { field: "name", message: `host ${name} is listed twice` };
+  if (ipv4Number(ip) === null) return { field: "ip", message: t("host {name} must map to an IPv4 address, got {ip}", { name: pyRepr(name), ip: pyRepr(ip) }) };
+  if (earlier.some((other) => filledRow(other) && normalizeHostName(other.name) === name)) return { field: "name", message: t("host {name} is listed twice", { name }) };
   return null;
 }
 
 /** rw_inbound.validate_nets over the override csv; null when it is fine. */
 export function routedNetsIssue(raw: string): string | null {
-  if (raw.trim().length > MAX_FIELD) return `routed_nets: String should have at most ${MAX_FIELD} characters`;
+  if (raw.trim().length > MAX_FIELD) return t("{field}: String should have at most {max} characters", { field: "routed_nets", max: MAX_FIELD });
   const bad = parseCsv(raw).find((net) => ipv4Span(net) === null);
-  return bad === undefined ? null : `invalid CIDR ${pyRepr(bad)}`;
+  return bad === undefined ? null : t("invalid CIDR {value}", { value: pyRepr(bad) });
 }
 
 /** The five things enabling the inbound needs (routes.py put_rw), in the backend's order. */
 export const ENABLE_REQUIRES = {
-  privateKey: "set the Reality private key before enabling the inbound (generate one with `xray x25519`)",
-  shortIds: "set at least one short id before enabling the inbound",
-  publicKey: "set the Reality public key before enabling the inbound",
-  endpoint: "set the external endpoint before enabling the inbound",
-  serverNames: "set at least one server name before enabling the inbound",
+  privateKey: t("set the Reality private key before enabling the inbound (generate one with `xray x25519`)"),
+  shortIds: t("set at least one short id before enabling the inbound"),
+  publicKey: t("set the Reality public key before enabling the inbound"),
+  endpoint: t("set the external endpoint before enabling the inbound"),
+  serverNames: t("set at least one server name before enabling the inbound"),
 } as const;
 
 /**
@@ -230,13 +231,13 @@ export function rwFormSchema(hasPrivateKey: boolean) {
     issue(ctx, ["endpoint"], endpointIssue(form.endpoint));
     issue(ctx, ["dest"], destIssue(form.dest));
     issue(ctx, ["serverNames"], form.serverNames.map(serverNameIssue).find(Boolean)
-      ?? (form.serverNames.join(",").length > MAX_FIELD ? `server_names: String should have at most ${MAX_FIELD} characters` : null));
+      ?? (form.serverNames.join(",").length > MAX_FIELD ? t("{field}: String should have at most {max} characters", { field: "server_names", max: MAX_FIELD }) : null));
     issue(ctx, ["shortIds"], form.shortIds.map(shortIdIssue).find(Boolean)
-      ?? (form.shortIds.join(",").length > MAX_FIELD ? `short_ids: String should have at most ${MAX_FIELD} characters` : null));
+      ?? (form.shortIds.join(",").length > MAX_FIELD ? t("{field}: String should have at most {max} characters", { field: "short_ids", max: MAX_FIELD }) : null));
     issue(ctx, ["publicKey"], keyIssue(form.publicKey, "public"));
     issue(ctx, ["privateKey"], keyIssue(form.privateKey, "private"));
     const filled = form.hosts.filter(filledRow);
-    if (filled.length > MAX_HOSTS) issue(ctx, ["hosts"], `at most ${MAX_HOSTS} host mappings, got ${filled.length}`);
+    if (filled.length > MAX_HOSTS) issue(ctx, ["hosts"], t("at most {max} host mappings, got {n}", { max: MAX_HOSTS, n: filled.length }));
     form.hosts.forEach((row, index) => {
       const problem = hostRowIssue(row, form.hosts.slice(0, index));
       if (problem) issue(ctx, ["hosts", index, problem.field], problem.message);
@@ -252,7 +253,7 @@ export function rwFormSchema(hasPrivateKey: boolean) {
 }
 
 /** The client name rule (rw_inbound.validate_email), for Add. */
-export const CLIENT_NAME_ISSUE = "client name must be 1-40 chars of letters, digits, dot, dash or underscore";
+export const CLIENT_NAME_ISSUE = t("client name must be 1-40 chars of letters, digits, dot, dash or underscore");
 
 export function clientNameIssue(raw: string): string | null {
   return /^[A-Za-z0-9._-]{1,40}$/.test(raw.trim()) ? null : CLIENT_NAME_ISSUE;
@@ -308,8 +309,8 @@ export interface RwWarning {
   badge?: string;
 }
 
-export const PENDING_TITLE = "SECURITY WARNING: xray's stop could not be confirmed, so the revoked device may still be able to connect.";
-export const PENDING_TEXT = "The panel keeps retrying; reboot the gateway if this does not clear.";
+export const PENDING_TITLE = t("SECURITY WARNING: xray's stop could not be confirmed, so the revoked device may still be able to connect.");
+export const PENDING_TEXT = t("The panel keeps retrying; reboot the gateway if this does not clear.");
 
 /**
  * A1, in order: a revocation still pending (hidden while this tab's own remote-access write runs, whose reply says how
@@ -318,28 +319,28 @@ export const PENDING_TEXT = "The panel keeps retrying; reboot the gateway if thi
 export function rwWarnings(rw: Rw, form: Pick<RwFormValues, "dest" | "serverNames">, busyOwnWrite: boolean): RwWarning[] {
   const warnings: RwWarning[] = [];
   if (rw.revocation_pending && !busyOwnWrite) {
-    warnings.push({ key: "revocation-pending", tone: "bad", badge: "revocation pending", title: PENDING_TITLE, text: PENDING_TEXT });
+    warnings.push({ key: "revocation-pending", tone: "bad", badge: t("revocation pending"), title: PENDING_TITLE, text: PENDING_TEXT });
   }
   if (rw.state_error) {
-    warnings.push({ key: "state-error", tone: "bad", title: "Stored settings are malformed and were ignored:", text: `${rw.state_error}. Save this form to overwrite them.` });
+    warnings.push({ key: "state-error", tone: "bad", title: t("Stored settings are malformed and were ignored:"), text: t("{error}. Save this form to overwrite them.", { error: rw.state_error }) });
   }
   if (rw.enabled && !rw.has_private_key) {
-    warnings.push({ key: "no-key", tone: "warn", title: "Enabled, but no private key is stored", text: "(keys are not restored from backups)" });
+    warnings.push({ key: "no-key", tone: "warn", title: t("Enabled, but no private key is stored"), text: t("(keys are not restored from backups)") });
   } else if (rw.enabled && !rw.clients.some((client) => client.enabled)) {
     warnings.push({
-      key: "no-clients", tone: "warn", title: "Enabled with no clients",
-      text: "Nothing is listening. xray will not start on an inbound with an empty client list, so none is emitted until you add a client.",
+      key: "no-clients", tone: "warn", title: t("Enabled with no clients"),
+      text: t("Nothing is listening. xray will not start on an inbound with an empty client list, so none is emitted until you add a client."),
     });
   } else if (rw.enabled && !rw.live) {
     warnings.push({
-      key: "not-live", tone: "warn", title: "Stored, but not in the running config yet",
-      text: "Either there is no active node to rebuild it from, or xray itself is not running. Connect a node (or bring xray back up) and the inbound comes up with it.",
+      key: "not-live", tone: "warn", title: t("Stored, but not in the running config yet"),
+      text: t("Either there is no active node to rebuild it from, or xray itself is not running. Connect a node (or bring xray back up) and the inbound comes up with it."),
     });
   }
   if (sniMismatch(form)) {
     warnings.push({
-      key: "sni", tone: "warn", title: "Server name does not match dest.",
-      text: "Reality needs the SNI to be what the dest host actually serves. A mismatch fails at handshake time with no useful error.",
+      key: "sni", tone: "warn", title: t("Server name does not match dest."),
+      text: t("Reality needs the SNI to be what the dest host actually serves. A mismatch fails at handshake time with no useful error."),
     });
   }
   return warnings;
