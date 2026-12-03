@@ -14,9 +14,10 @@ const WARN_TOAST = "border-warn/40! text-warn!";
 /**
  * The shared surface. `!` for the same reason WARN_TOAST needs it: sonner's unlayered
  * `[data-sonner-toast][data-styled]` rule sets its own background, colour and border, and outranks any
- * layered utility — without the modifier the glass surface and the text colour are simply not applied.
+ * layered utility. Only real utilities take `!` — `.glass` is a component class, so the modifier on it emitted nothing and
+ * sonner's white background stayed under the theme's light text. An opaque surface also reads over any screen.
  */
-const TOAST = "glass! text-t1!";
+const TOAST = "bg-solid! border-line! text-t1! shadow-lg!";
 
 export function Toaster() {
   return <Sonner position="top-center" toastOptions={{ classNames: { toast: TOAST, description: "text-t2", warning: WARN_TOAST } }} />;

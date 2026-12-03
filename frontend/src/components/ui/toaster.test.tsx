@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../api/client";
 import { Toaster, notifyError, notifyOk, notifyWarn } from "./Toaster";
 import toasterSource from "./Toaster.tsx?raw";
+import cssSource from "../../styles/index.css?raw";
 
 afterEach(() => toast.dismiss());
 
@@ -36,14 +37,18 @@ describe("toasts", () => {
       // The `!` is load-bearing: sonner's own unlayered [data-sonner-toast][data-styled] rule sets a
       // background, a colour and a border, and outranks a layered utility without it — the surface was
       // being drawn by sonner, not by the panel.
-      expect(surface(text)).toHaveClass("glass!", "text-t1!");
+      expect(surface(text)).toHaveClass("bg-solid!", "border-line!", "text-t1!");
       expect(surface(text)).not.toHaveClass("text-warn!");
     }
   });
 
-  it("the shared surface carries the important modifier on both of its utilities", () => {
-    expect(toasterSource).toContain('const TOAST = "glass! text-t1!";');
-    expect(toasterSource).not.toContain('"glass text-t1"');
+  it("`!` only sits on real utilities: a component class with `!` emits no CSS, and the toast went white", () => {
+    const components = cssSource.slice(cssSource.indexOf("@layer components"));
+    const componentClasses = new Set([...components.matchAll(/^\s*\.([a-z][\w-]*)\s*[{,]/gm)].map((m) => m[1]));
+    const important = [...toasterSource.matchAll(/([\w/-]+)!/g)].map((m) => m[1]);
+    expect(important.length).toBeGreaterThan(0);
+    expect(important.filter((c) => componentClasses.has(c))).toEqual([]);
+    expect(componentClasses.has("glass")).toBe(true);
   });
 
   it("a sticky error stays until it is dismissed", () => {
