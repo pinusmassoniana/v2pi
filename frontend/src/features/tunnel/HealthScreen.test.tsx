@@ -109,10 +109,11 @@ describe("Health & failover › form (G3, G4)", () => {
 
     api$.putFailoverOrder.mockResolvedValue({ order: [1, 2], ok_since: {}, active_node_id: null, active_on_list: false, nodes: [] });
     const order = screen.getByRole("region", { name: "Failover order" });
-    const add = within(order).getByRole("combobox", { name: "Node to add" });
-    await waitFor(() => expect(within(add).getAllByRole("option").length).toBeGreaterThan(1));
-    await userEvent.selectOptions(add, within(add).getAllByRole("option")[1]!);
-    await userEvent.click(within(order).getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(within(order).getByRole("button", { name: "Add nodes…" })).toBeEnabled());
+    await userEvent.click(within(order).getByRole("button", { name: "Add nodes…" }));
+    const sheet = await screen.findByRole("dialog", { name: "Add nodes" });
+    await userEvent.click(within(sheet).getAllByRole("checkbox")[0]!);
+    await userEvent.click(within(sheet).getByRole("button", { name: "Add (1)" }));
     await waitFor(() => expect(step("Your failover order")).toHaveTextContent("2 nodes, top to bottom · takes priority"));
     expect(step("Your failover order")).toHaveTextContent("in use");
     expect(step("Healthiest server from all")).not.toHaveTextContent("in use");

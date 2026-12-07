@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
 import { useState } from "react";
 import type { FailoverState } from "../../api/client";
 import { serverNow } from "../../api/clock";
@@ -12,9 +13,9 @@ import { cn } from "../../lib/cn";
 import { Button } from "../../components/ui/Button";
 import { GlassCard } from "../../components/ui/GlassCard";
 import { Pill } from "../../components/ui/Pill";
-import { Select } from "../../components/ui/Select";
 import { notifyError } from "../../components/ui/Toaster";
-import { failoverRows, fmtHealthy, moved, nodeSource, type FailoverRow } from "./failoverList";
+import { failoverRows, fmtHealthy, moved, type FailoverRow } from "./failoverList";
+import { FailoverPicker } from "./FailoverPicker";
 import { t } from "../../i18n";
 
 /** The list itself. With `onMove`/`onRemove` it is the editor; without, the read-only Overview card body. */
@@ -66,7 +67,7 @@ export function FailoverOrderCard({ failoverOn, failbackMin }: { failoverOn: boo
   const nodes = usePolledQuery(queries.nodes(), SLOW_POLL_MS);
   const health = usePolledQuery(queries.nodeHealth(), SLOW_POLL_MS);
   const subs = usePolledQuery(queries.subs(), SLOW_POLL_MS);
-  const [pick, setPick] = useState("");
+  const [picking, setPicking] = useState(false);
   const putOrder = useApiWrite("putFailoverOrder");
   const write = useMutation({
     mutationFn: (order: number[]) => putOrder(order),
@@ -102,13 +103,13 @@ export function FailoverOrderCard({ failoverOn, failbackMin }: { failoverOn: boo
               onMove={(id, delta) => write.mutate(moved(order, id, delta))}
               onRemove={(id) => write.mutate(order.filter((n) => n !== id))} />
           )}
-          <div className="flex gap-2">
-            <Select aria-label={t("Node to add")} className="min-w-0 flex-1" value={pick} onChange={(e) => setPick(e.target.value)} disabled={candidates.length === 0}>
-              <option value="">{candidates.length === 0 ? t("every node is on the list") : t("Add a node…")}</option>
-              {candidates.map((n) => <option key={n.id} value={n.id}>{n.name} · {nodeSource(n, subs.data ?? [])}</option>)}
-            </Select>
-            <Button disabled={!pick || write.isPending} onClick={() => { write.mutate([...order, Number(pick)]); setPick(""); }}>{t("Add")}</Button>
-          </div>
+          <Button className="self-start" disabled={candidates.length === 0 || write.isPending} onClick={() => setPicking(true)}>
+            <Plus size={14} aria-hidden />{candidates.length === 0 ? t("every node is on the list") : t("Add nodes…")}
+          </Button>
+          {picking ? (
+            <FailoverPicker candidates={candidates} health={health.data ?? []} subs={subs.data ?? []}
+              onAdd={(ids) => write.mutate([...order, ...ids])} onClose={() => setPicking(false)} />
+          ) : null}
           <p className="text-xs leading-relaxed text-t2">
             {t("When the connected node fails, the service moves to the first node below it that is up, skipping any that are down. Once a higher node has been healthy for the set time, it moves back. Nodes not on the list are never used while it has entries; if every listed node is down, it stays put.")}
           </p>

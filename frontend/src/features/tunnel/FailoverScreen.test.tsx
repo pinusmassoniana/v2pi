@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { NODES, NODE_HEALTH, NOW_SEC, SUBS, mockApi } from "../../test/fixtures";
 import { renderApp } from "../../test/renderApp";
-import { failoverRows, fmtHealthy, moved } from "./failoverList";
+import type { Node } from "../../api/client";
+import { countryCounts, failoverRows, flagCountry, fmtHealthy, moved, pickerGroups, pickerNodes } from "./failoverList";
 
 const NO_NODES = { active_node_id: null, active_on_list: false, nodes: [] };
 
@@ -24,6 +25,27 @@ describe("failoverList", () => {
   });
 });
 
+describe("add-nodes picker", () => {
+  const node = (id: number, name: string, subscription_id: number | null) => ({ ...NODES[0]!, id, name, subscription_id }) as Node;
+  const nodes = [node(10, "🇩🇪DE5-Основной", 1), node(11, "Germany 92 🇩🇪 → relay", 2), node(12, "🇸🇪 Стокгольм, Швеция", 1),
+    node(13, "AI-bot", null)];
+  const picker = pickerNodes(nodes, [], SUBS);
+  const all = { query: "", sub: "all" as const, country: "all" as const };
+
+  it("reads the country from the flag anywhere in the name, else from the last egress check", () => {
+    expect([flagCountry("🇩🇪DE5"), flagCountry("Spain 2 🇪🇸 → x"), flagCountry("AI-bot")]).toEqual(["DE", "ES", null]);
+    expect(pickerNodes([node(1, "nl-ams-03", 1)], NODE_HEALTH, SUBS)[0]!.country).toBe("NL");
+  });
+
+  it("groups by country, unknown last, and narrows by search, subscription and country", () => {
+    expect(pickerGroups(picker, all, "en").map((g) => [g.label, g.nodes.length])).toEqual([["Germany", 2], ["Sweden", 1], ["unknown country", 1]]);
+    expect(pickerGroups(picker, { ...all, query: "стокгольм" }, "en").map((g) => g.label)).toEqual(["Sweden"]);
+    expect(pickerGroups(picker, { ...all, sub: "manual" }, "en").flatMap((g) => g.nodes.map((n) => n.id))).toEqual([13]);
+    expect(pickerGroups(picker, { ...all, country: null }, "en").flatMap((g) => g.nodes.map((n) => n.id))).toEqual([13]);
+    expect(countryCounts(picker, all, "en").map((c) => [c.country, c.n])).toEqual([["DE", 2], ["SE", 1], [null, 1]]);
+  });
+});
+
 describe("Tunnel › Health & failover › failover order", () => {
   it("adds, reorders and removes nodes through PUT /failover/order", async () => {
     const api$ = mockApi();
@@ -32,8 +54,11 @@ describe("Tunnel › Health & failover › failover order", () => {
     const list = await screen.findByRole("list", { name: "Failover order" });
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
 
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Node to add" }), "3");
-    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add nodes…" }));
+    const sheet = await screen.findByRole("dialog", { name: "Add nodes" });
+    await userEvent.type(within(sheet).getByRole("searchbox", { name: "Search nodes" }), "fi-hel");
+    await userEvent.click(within(sheet).getByRole("checkbox", { name: /fi-hel-02/ }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "Add (1)" }));
     await waitFor(() => expect(api$.putFailoverOrder).toHaveBeenLastCalledWith([1, 2, 3]));
 
     await userEvent.click(await screen.findByRole("button", { name: "Move fi-hel-02 up" }));
