@@ -20,7 +20,7 @@ def _plan(**over):
 
 def test_parsing_is_canonical_and_refuses_what_is_not_a_public_ipv4_destination():
     assert parse_direct([" 203.0.113.10:443", "203.0.113.10:443"]) == (["203.0.113.10:443"], None)
-    for bad in ("203.0.113.10", "203.0.113.10:0", "192.168.1.5:443", "[2a03::1]:443",
+    for bad in ("203.0.113.10", "203.0.113.10:0", "192.168.1.5:443", "[2001:db8::1]:443",
                 "192.0.2.4:443 } accept", "x:443"):
         assert parse_direct([bad])[1], bad
     assert parse_a_only(["EXAMPLE.com."]) == (["example.com"], None)
