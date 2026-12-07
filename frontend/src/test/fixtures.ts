@@ -509,9 +509,9 @@ export const RESERVATIONS: Reservations = {
   window_sec: 86_400,
   max_reservations: 64,
   reservations: [
-    { id: 1, mac: "aa:bb:cc:00:01:23", ip: "192.168.50.123", name: "appletv", created_at: NOW_SEC - 86_400,
+    { id: 1, mac: "aa:bb:cc:00:01:23", ip: "192.168.50.123", name: "appletv", created_at: NOW_SEC - 86_400, direct: [], a_only: [],
       up_bytes: 240_000_000, down_bytes: 4_100_000_000, online: true },
-    { id: 2, mac: "aa:bb:cc:00:01:77", ip: "192.168.50.177", name: "", created_at: NOW_SEC - 3_600,
+    { id: 2, mac: "aa:bb:cc:00:01:77", ip: "192.168.50.177", name: "", created_at: NOW_SEC - 3_600, direct: [], a_only: [],
       up_bytes: 0, down_bytes: 0, online: false },
   ],
 };
@@ -691,10 +691,13 @@ export function mockApi() {
     listEvents: vi.spyOn(api, "listEvents").mockResolvedValue(EVENTS),
     addReservation: vi.spyOn(api, "addReservation").mockImplementation(async (mac: string, ip: string, name: string) =>
       reservationsAfter([...RESERVATIONS.reservations, {
-        id: 3, mac, ip, name, created_at: NOW_SEC, up_bytes: 0, down_bytes: 0, online: true,
+        id: 3, mac, ip, name, created_at: NOW_SEC, direct: [], a_only: [], up_bytes: 0, down_bytes: 0, online: true,
       }])),
     renameReservation: vi.spyOn(api, "renameReservation").mockImplementation(async (id: number, name: string) =>
       reservationsAfter(RESERVATIONS.reservations.map((row) => (row.id === id ? { ...row, name } : row)))),
+    setReservationExceptions: vi.spyOn(api, "setReservationExceptions").mockImplementation(
+      async (id: number, direct: string[], a_only: string[]) =>
+        reservationsAfter(RESERVATIONS.reservations.map((row) => (row.id === id ? { ...row, direct, a_only } : row)))),
     deleteReservation: vi.spyOn(api, "deleteReservation").mockImplementation(async (id: number) =>
       reservationsAfter(RESERVATIONS.reservations.filter((row) => row.id !== id))),
     getRw: vi.spyOn(api, "getRw").mockResolvedValue(RW),

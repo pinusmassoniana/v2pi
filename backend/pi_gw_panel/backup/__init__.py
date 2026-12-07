@@ -24,7 +24,7 @@ from pi_gw_panel.config import (NET_CROSS_FIELD_KEYS, NETWORK_KEYS, SETTINGS_DEF
 from pi_gw_panel.db import _secure_path
 from pi_gw_panel.models import (SS_METHODS, Node, RoutingRule, Subscription,
                                 TuningProfile, ss_password_issue)
-from pi_gw_panel.net_control.render import reservation_value_issue
+from pi_gw_panel.net_control.render import parse_a_only, parse_direct, reservation_value_issue
 from pi_gw_panel.nodes.store import _NODE_COLS, _node_values, _PROFILE_COLS, _profile_values
 
 BACKUP_SCHEMA = 4
@@ -270,10 +270,16 @@ class BackupReservation(_Strict):
     mac: str = Field(min_length=1, max_length=64)
     ip: str = Field(min_length=1, max_length=64)
     name: str = Field(default="", max_length=32)
+    direct: list[str] = Field(default_factory=list, max_length=32)
+    a_only: list[str] = Field(default_factory=list, max_length=32)
 
     @model_validator(mode="after")
     def well_shaped(self):
         problem = reservation_value_issue(self.mac, self.ip, self.name)
+        if not problem:
+            self.direct, problem = parse_direct(self.direct)
+        if not problem:
+            self.a_only, problem = parse_a_only(self.a_only)
         if problem:
             raise ValueError(f"reservation {self.mac}: {problem}")
         return self
@@ -595,7 +601,8 @@ def export_state(store) -> dict:
             "SELECT src, dst FROM network_access ORDER BY src, dst").fetchall()]
         profiles = [_profile_dict(profile) for profile in store.list_profiles()]
         reservations = [
-            {"mac": res.mac, "ip": res.ip, "name": res.name}
+            {"mac": res.mac, "ip": res.ip, "name": res.name,
+             "direct": list(res.direct), "a_only": list(res.a_only)}
             for res in store.list_reservations()]
         rules = [
             {"type": rule.type, "value": rule.value, "action": rule.action,
@@ -967,8 +974,10 @@ def import_state(store, doc: dict | BackupDocument, live: Settings | None = None
                  int(rule.enabled), rule.label))
         for res in validated.reservations:
             conn.execute(
-                "INSERT INTO dhcp_reservations (mac,ip,name,created_at) VALUES (?,?,?,?)",
-                (res.mac.strip().lower(), res.ip.strip(), res.name, int(time.time())))
+                "INSERT INTO dhcp_reservations (mac,ip,name,created_at,direct,a_only) "
+                "VALUES (?,?,?,?,?,?)",
+                (res.mac.strip().lower(), res.ip.strip(), res.name, int(time.time()),
+                 ",".join(res.direct), ",".join(res.a_only)))
         _put_setting(conn, "routing_default_action", validated.routing.default_action)
         # The private half never travels in a document, so the one this box holds SURVIVES the
         # restore. Any public half arriving in a document is therefore only storable if it is

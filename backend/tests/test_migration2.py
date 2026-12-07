@@ -47,7 +47,9 @@ def test_migration2_tables_and_seeded_default_profile(tmp_path):
     ncols = {r["name"] for r in conn.execute("PRAGMA table_info(nodes)").fetchall()}
     assert {"protocol", "password", "method"} <= ncols   # migration 21 — nodes beyond VLESS
     assert "network_settings" in refresh_tables()   # migration 22 — several client networks
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 22
+    rcols = {r["name"] for r in conn.execute("PRAGMA table_info(dhcp_reservations)").fetchall()}
+    assert {"direct", "a_only"} <= rcols   # migration 23 — per-device exceptions
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 23
     prof = conn.execute("SELECT * FROM tuning_profiles WHERE name='default'").fetchone()
     assert prof is not None
     did = conn.execute(

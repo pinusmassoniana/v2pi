@@ -60,3 +60,21 @@ export function byUsage(reservations: readonly Reservation[]): Reservation[] {
   return [...reservations].sort(
     (a, b) => (b.up_bytes + b.down_bytes) - (a.up_bytes + a.down_bytes) || a.ip.localeCompare(b.ip));
 }
+
+export const EXCEPTIONS_HINT = t(
+  "Direct: IPv4 address:port pairs this device reaches over TCP around the tunnel, through the gateway's own "
+  + "uplink. A-only: domains this device gets IPv4 answers for only — its IPv6 DNS is refused so it asks over "
+  + "IPv4. Everything else it sends still goes through the tunnel.");
+
+/** "a, b  c" → ["a", "b", "c"]: the fields take commas or spaces. */
+export function splitList(text: string): string[] {
+  return text.split(/[\s,]+/).map((part) => part.trim()).filter(Boolean);
+}
+
+/** The short line a pinned row shows for its exceptions, or "" when it has none. */
+export function exceptionsText(reservation: Pick<Reservation, "direct" | "a_only">): string {
+  const parts: string[] = [];
+  if (reservation.direct.length) parts.push(t("direct: {list}", { list: reservation.direct.join(", ") }));
+  if (reservation.a_only.length) parts.push(t("A only: {list}", { list: reservation.a_only.join(", ") }));
+  return parts.join(" · ");
+}

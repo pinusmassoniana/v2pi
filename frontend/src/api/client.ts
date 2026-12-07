@@ -230,6 +230,8 @@ export interface RouteTest {
 // --- A4/B1: pinned devices (DHCP reservations) and what each moved ---
 export interface Reservation {
   id: number; mac: string; ip: string; name: string; created_at: number;
+  /** "203.0.113.7:443" TCP destinations that skip the tunnel; domains answered A records only. */
+  direct: string[]; a_only: string[];
   /** Bytes in the window the list reports (`window_sec`); 0 until the sampler has seen traffic. */
   up_bytes: number; down_bytes: number;
   /** Whether the segment's lease file shows it right now — pinned but switched off is normal. */
@@ -571,6 +573,7 @@ export const api = {
   /** Pins one device's address: re-renders dnsmasq (which restarts) and the nft ruleset. */
   addReservation(mac: string, ip: string, name: string): Promise<Reservations> { return mutate("POST", "/net/reservations", { mac, ip, name }); },
   renameReservation(id: number, name: string): Promise<Reservations> { return mutate("PATCH", `/net/reservations/${id}`, { name }); },
+  setReservationExceptions(id: number, direct: string[], a_only: string[]): Promise<Reservations> { return mutate("PATCH", `/net/reservations/${id}`, { direct, a_only }); },
   deleteReservation(id: number): Promise<Reservations> { return mutate("DELETE", `/net/reservations/${id}`); },
 
   listEvents(windowSec: number, kind = ""): Promise<Events> { return req(`/events?window_sec=${windowSec}${kind ? `&kind=${encodeURIComponent(kind)}` : ""}`); },

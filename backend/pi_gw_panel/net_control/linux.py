@@ -1,3 +1,4 @@
+import ipaddress
 import json
 import logging
 import os
@@ -56,14 +57,31 @@ def _lan_forward_rules(seg_if: str, lan_if: str, lan_cidr: str) -> list[list[str
     ]
 
 
+def _in_segment(ip: str, seg: NetPlan) -> bool:
+    net = net24(seg.segment_ip)
+    return bool(net) and ipaddress.ip_address(ip) in ipaddress.ip_network(net)
+
+
 def _forward_accepts(plan: NetPlan, lan: str) -> list[list[str]]:
     """The DOCKER-USER accepts the plan's allowed paths need (Docker's FORWARD policy is DROP):
     segment → home LAN, and with several networks every allowed segment → segment pair. The nft
     table enforces the matrix; these only stop Docker's policy from blocking what it allows."""
-    if not plan.peers:
-        return _lan_forward_rules(plan.segment_iface, plan.mgmt_iface, lan) if plan.lan_access else []
     segs = [plan, *plan.peers]
     rules: list[list[str]] = []
+    # Pinned devices' direct destinations leave on the uplink (the nft table scopes them to the
+    # device's own segment); the reply accept is the LAN one's, so it is shared, not duplicated.
+    for seg in segs:
+        own = [d for d in seg.direct if _in_segment(d[0], seg)]
+        for src, dst, port in own:
+            rules.append([IPTABLES_CHAIN, "-i", seg.segment_iface, "-o", plan.mgmt_iface, "-s", src,
+                          "-d", dst, "-p", "tcp", "--dport", str(port), "-j", "ACCEPT"])
+        if own:
+            rules.append([IPTABLES_CHAIN, "-i", plan.mgmt_iface, "-o", seg.segment_iface,
+                          "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"])
+    if not plan.peers:
+        if plan.lan_access:
+            rules += _lan_forward_rules(plan.segment_iface, plan.mgmt_iface, lan)
+        return rules
     for seg in segs:
         if "lan" in seg.access:
             rules += _lan_forward_rules(seg.segment_iface, plan.mgmt_iface, lan)
@@ -426,7 +444,8 @@ class LinuxBackend:
     def _apply_lan_access(self, plan: NetPlan) -> str:
         """Let the segment reach the home LAN: (re)insert the forward-accepts into Docker's
         DOCKER-USER chain (the masquerade itself rides the panel's own nft table, rendered above).
-        Idempotent — delete any prior copy, then insert. Scoped to the LAN /24 — never a WAN path.
+        Idempotent — delete any prior copy, then insert. Scoped to the LAN /24; the only WAN paths are
+        the exact (device, destination, port) triples a pinned device names as direct.
 
         With `lan_access` off this only tears the panel's chain down, entirely best-effort: it
         must never touch DOCKER-USER in a way that can fail, because a host with no Docker has

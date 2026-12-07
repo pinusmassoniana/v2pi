@@ -149,7 +149,11 @@ def _render_nft_gateway(plan: NetPlan, tunnel_up: bool) -> str:
     fwd, post, inp = [], [], []
     for seg, up in segs:
         iif, seg_net = _iif(seg), net24(seg.segment_ip)
+        d_pre, d_fwd, d_post = _direct_rules(seg, plan.mgmt_iface)
+        fwd += d_fwd
+        post += d_post
         if up:
+            pre += d_pre
             dhcp_dst = f"{seg_net}, 255.255.255.255" if seg_net else "255.255.255.255"
             pre.append(f"        {iif} ip daddr {{ {dhcp_dst} }} udp dport {{ 67, 68 }} return\n")
             pre.append(f"        {iif} meta l4proto {{ tcp, udp }} meta mark set 0x{seg.fwmark:x} "
@@ -222,14 +226,14 @@ def render_nft(plan: NetPlan, tunnel_up: bool = True) -> str:
         return _render_nft_gateway(plan, tunnel_up)
     iif = _iif(plan)
     counters, accounting = _accounting(plan)
+    d_pre, d_fwd, d_post = _direct_rules(plan, plan.mgmt_iface)
     forward = ""
-    if plan.kill_switch:
-        forward = f"""\
-    chain forward {{
-        type filter hook forward priority filter; policy accept;
-        {iif} ip daddr != {{ 127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 }} drop
-    }}
-"""
+    if plan.kill_switch or d_fwd:
+        drop = (f"        {iif} ip daddr != {{ 127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 }} drop\n"
+                if plan.kill_switch else "")
+        forward = ("    chain forward {\n"
+                   "        type filter hook forward priority filter; policy accept;\n"
+                   + "".join(d_fwd) + drop + "    }\n")
     seg_net, lan = net24(plan.segment_ip), net24(plan.mgmt_ip)
     dhcp_dst = f"{seg_net}, 255.255.255.255" if seg_net else "255.255.255.255"
     prerouting = ""
@@ -239,7 +243,7 @@ def render_nft(plan: NetPlan, tunnel_up: bool = True) -> str:
         type filter hook prerouting priority mangle; policy accept;
         meta mark 0x{plan.egress_mark:x} return
         ip daddr {{ 127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 }} return
-        {iif} ip daddr {{ {dhcp_dst} }} udp dport {{ 67, 68 }} return
+{"".join(d_pre)}        {iif} ip daddr {{ {dhcp_dst} }} udp dport {{ 67, 68 }} return
         {iif} meta l4proto {{ tcp, udp }} meta mark set 0x{plan.fwmark:x} tproxy ip to :{plan.tproxy_port} accept
     }}
 """
@@ -249,13 +253,12 @@ def render_nft(plan: NetPlan, tunnel_up: bool = True) -> str:
     # tunnel. The forward-accept that lets these packets past Docker's `FORWARD policy=drop` is
     # added by LinuxBackend in DOCKER-USER (a base chain's drop can't be overridden from here).
     postrouting = ""
-    if plan.lan_access and seg_net and lan:
-        postrouting = f"""\
-    chain postrouting {{
-        type nat hook postrouting priority srcnat; policy accept;
-        ip saddr {seg_net} ip daddr {lan} oifname "{plan.mgmt_iface}" masquerade
-    }}
-"""
+    lan_masq = (f'        ip saddr {seg_net} ip daddr {lan} oifname "{plan.mgmt_iface}" masquerade\n'
+                if plan.lan_access and seg_net and lan else "")
+    if lan_masq or d_post:
+        postrouting = ("    chain postrouting {\n"
+                       "        type nat hook postrouting priority srcnat; policy accept;\n"
+                       + lan_masq + "".join(d_post) + "    }\n")
     # The download counters ride along even while the tunnel is stopped: a device talking to the
     # LAN or to a direct destination is still traffic the operator asked to see.
     return f"""\
@@ -284,10 +287,11 @@ def render_nft6(plan: NetPlan, tunnel_up: bool = True) -> str:
     if _multi(plan):
         return _render_nft6_gateway(plan, tunnel_up)
     local6, iif = _local6(plan), _iif(plan)
+    dns_pre, dns_fwd = _v4_dns_rules(plan) if tunnel_up else ("", "")
     drop = (f"        {iif} ip6 daddr != {local6} drop\n")
     forward = (f"    chain forward {{\n"
                f"        type filter hook forward priority filter; policy accept;\n"
-               f"{drop}"
+               f"{dns_fwd}{drop}"
                f"    }}\n")
     if plan.ipv6_enabled and tunnel_up:
         return f"""\
@@ -297,7 +301,7 @@ table ip6 pi_gw_panel {{
         meta mark 0x{plan.egress_mark:x} return
         ip6 daddr {local6} return
         udp dport {{ 546, 547 }} return
-        {iif} meta l4proto {{ tcp, udp }} meta mark set 0x{plan.fwmark:x} tproxy ip6 to :{plan.tproxy_port6} accept
+{dns_pre}        {iif} meta l4proto {{ tcp, udp }} meta mark set 0x{plan.fwmark:x} tproxy ip6 to :{plan.tproxy_port6} accept
     }}
 {forward}}}
 """
@@ -316,9 +320,13 @@ def _render_nft6_gateway(plan: NetPlan, tunnel_up: bool) -> str:
     segs = _segments(plan, tunnel_up)
     for seg, up in segs:
         local6, iif = _local6(seg), _iif(seg)
+        dns_pre, dns_fwd = _v4_dns_rules(seg) if up else ("", "")
+        if dns_fwd:
+            fwd.append(dns_fwd)
         if seg.ipv6_enabled and up:
             pre.append(f"        {iif} ip6 daddr {local6} return\n"
                        f"        {iif} udp dport {{ 546, 547 }} return\n"
+                       + dns_pre +
                        f"        {iif} meta l4proto {{ tcp, udp }} meta mark set 0x{seg.fwmark:x} "
                        f"tproxy ip6 to :{seg.tproxy_port6} accept\n")
         fwd += _matrix_drops(seg, segs)
@@ -391,6 +399,83 @@ def reservation_value_issue(mac: str, ip: str, name: str) -> str | None:
     if address.version != 4:
         return "a reservation is IPv4 only"
     return None
+
+
+# Per-device exceptions. Both lists are interpolated into nft rules and the xray config, so each
+# entry is parsed into a canonical form here and nothing else is let through.
+MAX_EXCEPTIONS = 8
+_DOMAIN_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
+
+
+def parse_direct(entries) -> tuple[list[str], str | None]:
+    """'62.83.131.10:443' entries → canonical list, or the first problem. Public IPv4 only: a
+    private destination never enters the tunnel anyway, and IPv6 has no masquerade path here."""
+    out: list[str] = []
+    for raw in entries or ():
+        entry = str(raw).strip()
+        host, sep, port = entry.rpartition(":")
+        try:
+            address = ipaddress.ip_address(host)
+        except ValueError:
+            return [], f"{entry!r} must look like 203.0.113.7:443"
+        if not sep or not port.isdigit() or not 1 <= int(port) <= 65535:
+            return [], f"{entry!r} needs a port 1-65535"
+        if address.version != 4 or not address.is_global:
+            return [], f"{host} must be a public IPv4 address"
+        out.append(f"{address}:{int(port)}")
+    out = list(dict.fromkeys(out))
+    if len(out) > MAX_EXCEPTIONS:
+        return [], f"at most {MAX_EXCEPTIONS} direct destinations"
+    return out, None
+
+
+def parse_a_only(domains) -> tuple[list[str], str | None]:
+    out: list[str] = []
+    for raw in domains or ():
+        domain = str(raw).strip().lower().rstrip(".")
+        if not _DOMAIN_RE.match(domain):
+            return [], f"{raw!r} is not a domain name"
+        out.append(domain)
+    out = list(dict.fromkeys(out))
+    if len(out) > MAX_EXCEPTIONS:
+        return [], f"at most {MAX_EXCEPTIONS} A-only domains"
+    return out, None
+
+
+def _v4_dns_rules(seg: NetPlan) -> tuple[str, str]:
+    """(prerouting return, forward reject) sending an A-only device's IPv6 DNS away, so its
+    resolver retries over IPv4, where xray can tell the device by its pinned address. Matched by
+    MAC: the device's v6 addresses are SLAAC/privacy ones no reservation names."""
+    seg_net = net24(seg.segment_ip)
+    if not (seg.ipv6_enabled and seg_net):
+        return "", ""
+    iif = _iif(seg)
+    macs = [mac for mac, ip in seg.v4_dns
+            if ipaddress.ip_address(ip) in ipaddress.ip_network(seg_net) and _MAC_RE.match(mac)]
+    pre = "".join(f"        {iif} ether saddr {mac} meta l4proto {{ tcp, udp }} th dport 53 return\n"
+                  for mac in macs)
+    fwd = "".join(f"        {iif} ether saddr {mac} meta l4proto {{ tcp, udp }} th dport 53 reject\n"
+                  for mac in macs)
+    return pre, fwd
+
+
+def _direct_rules(seg: NetPlan, wan: str) -> tuple[list[str], list[str], list[str]]:
+    """(prerouting returns, forward accepts, postrouting masquerades) for this segment's pinned
+    devices' direct destinations: the tproxy skips them, the kill-switch lets them out, and they
+    leave masqueraded on the gateway's own uplink. TCP only, one destination per line."""
+    seg_net = net24(seg.segment_ip)
+    pre, fwd, post = [], [], []
+    if not seg_net:
+        return pre, fwd, post
+    iif = _iif(seg)
+    for src, dst, port in seg.direct:
+        if ipaddress.ip_address(src) not in ipaddress.ip_network(seg_net):
+            continue
+        match = f"ip saddr {src} ip daddr {dst} tcp dport {port}"
+        pre.append(f"        {iif} {match} return\n")
+        fwd.append(f'        {iif} oifname "{wan}" {match} accept\n')
+        post.append(f'        oifname "{wan}" {match} masquerade\n')
+    return pre, fwd, post
 
 
 def reservation_issue(mac: str, ip: str, name: str, plan: NetPlan) -> str | None:

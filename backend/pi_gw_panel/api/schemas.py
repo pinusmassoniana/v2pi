@@ -479,10 +479,16 @@ class ReservationIn(StrictIn):
     mac: str = Field(max_length=64)
     ip: str = Field(max_length=64)
     name: str = Field(default="", max_length=32)
+    # "203.0.113.7:443" TCP destinations that skip the tunnel; domains answered A records only.
+    direct: list[str] = Field(default_factory=list, max_length=32)
+    a_only: list[str] = Field(default_factory=list, max_length=32)
 
 
 class ReservationPatch(StrictIn):
-    name: str = Field(max_length=32)
+    """Each field left out keeps its value."""
+    name: str | None = Field(default=None, max_length=32)
+    direct: list[str] | None = Field(default=None, max_length=32)
+    a_only: list[str] | None = Field(default=None, max_length=32)
 
 
 class ReservationOut(BaseModel):
@@ -491,6 +497,8 @@ class ReservationOut(BaseModel):
     ip: str
     name: str
     created_at: int
+    direct: list[str] = []
+    a_only: list[str] = []
     # B1: bytes this device moved in the window the list was asked for (0 without samples).
     up_bytes: int = 0
     down_bytes: int = 0

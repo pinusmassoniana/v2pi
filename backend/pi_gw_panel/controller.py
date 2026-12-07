@@ -526,8 +526,9 @@ def build_node_config(node: Node, settings: Settings, store=None) -> dict:
         rw = _rw_inbound(store)
         domain_strategy = store.get_setting("routing_domain_strategy") or "IPIfNonMatch"
         client_rules = _client_ip_rules(store, settings)
+        a_only = _a_only_dns(store, settings)
     else:
-        client_rules = []
+        client_rules, a_only = [], []
         profile, routing, tunneled, stats, dns_intercept, ipv6 = None, None, False, None, False, False
         cf_keep = True
         tailnet = False
@@ -538,7 +539,25 @@ def build_node_config(node: Node, settings: Settings, store=None) -> dict:
                         tunneled_fetch=tunneled, stats=stats, dns_intercept=dns_intercept,
                         domain_strategy=domain_strategy, ipv6_tproxy=ipv6, profile_explicit=explicit,
                         rw_inbound=rw, cf_tunnel_keep_ip=cf_keep,
-                        tailnet_failopen=tailnet, client_ip_rules=client_rules)
+                        tailnet_failopen=tailnet, client_ip_rules=client_rules,
+                        a_only_dns=a_only)
+
+
+def _a_only_dns(store, settings: Settings) -> list[tuple[str, list[str]]]:
+    """(device ip, domains) for this network's pinned devices answered A records only."""
+    if not hasattr(store, "list_reservations"):
+        return []
+    import ipaddress
+    from pi_gw_panel.net_control.render import parse_a_only
+    seg = net24(NetPlan.from_store(store, settings).segment_ip)
+    if not seg:
+        return []
+    out = []
+    for r in store.list_reservations():
+        domains, problem = parse_a_only(r.a_only)
+        if domains and not problem and ipaddress.ip_address(r.ip) in ipaddress.ip_network(seg):
+            out.append((r.ip, domains))
+    return out
 
 
 # Every private and carrier-grade-NAT range: where the Pi's own other addresses live (Docker

@@ -1942,6 +1942,7 @@ def _reservations_out(state, window_sec: int = _USAGE_WINDOW_SEC) -> Reservation
         seen = usage.get(r.ip, {})
         rows.append(ReservationOut(
             id=r.id or 0, mac=r.mac, ip=r.ip, name=r.name, created_at=r.created_at,
+            direct=list(r.direct), a_only=list(r.a_only),
             up_bytes=int(seen.get("up_bytes") or 0), down_bytes=int(seen.get("down_bytes") or 0),
             online=r.ip in leased))
     return ReservationsOut(reservations=rows, window_sec=window_sec,
@@ -1966,6 +1967,18 @@ def _apply_reservations(state) -> None:
         raise RuntimeError(result.error or "network apply failed")
 
 
+def _exceptions(direct, a_only) -> tuple[list[str], list[str]]:
+    """Canonical per-device exceptions, or a 422 naming the first bad entry."""
+    from pi_gw_panel.net_control.render import parse_a_only, parse_direct
+    direct, problem = parse_direct(direct)
+    if problem:
+        raise HTTPException(status_code=422, detail=problem)
+    a_only, problem = parse_a_only(a_only)
+    if problem:
+        raise HTTPException(status_code=422, detail=problem)
+    return direct, a_only
+
+
 @router.get("/net/reservations", response_model=ReservationsOut)
 def list_reservations(request: Request, _: None = Depends(require_auth)) -> ReservationsOut:
     """A4/B1: the pinned devices, with what each moved in the last 24 h and whether it is leased."""
@@ -1987,6 +2000,7 @@ def add_reservation(body: ReservationIn, request: Request,
         problem = reservation_issue(mac, ip, name, plan)
         if problem:
             raise HTTPException(status_code=422, detail=problem)
+        direct, a_only = _exceptions(body.direct, body.a_only)
         existing = state.store.list_reservations()
         if len(existing) >= MAX_RESERVATIONS:
             raise HTTPException(status_code=422,
@@ -1998,8 +2012,11 @@ def add_reservation(body: ReservationIn, request: Request,
         try:
             with state.store.transaction():
                 state.store.add_reservation(
-                    Reservation(id=None, mac=mac, ip=ip, name=name, created_at=int(time.time())))
+                    Reservation(id=None, mac=mac, ip=ip, name=name, created_at=int(time.time()),
+                                direct=tuple(direct), a_only=tuple(a_only)))
                 _apply_reservations(state)
+                if a_only:
+                    _reapply_or_502(state)
         except sqlite3.IntegrityError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except Exception as exc:
@@ -2010,20 +2027,32 @@ def add_reservation(body: ReservationIn, request: Request,
 @router.patch("/net/reservations/{res_id}", response_model=ReservationsOut)
 def rename_reservation(res_id: int, body: ReservationPatch, request: Request,
                        _: None = Depends(require_auth), __: None = Depends(require_csrf)) -> ReservationsOut:
+    """Rename a pinned device and/or replace its direct destinations and A-only domains."""
     state = get_state(request)
-    name = (body.name or "").strip()
     with apply_lock:
         current = next((r for r in state.store.list_reservations() if r.id == res_id), None)
         if current is None:
             raise HTTPException(status_code=404, detail="no such reservation")
+        name = current.name if body.name is None else body.name.strip()
         plan = NetPlan.from_store(state.store, state.settings)
         problem = reservation_issue(current.mac, current.ip, name, plan)
         if problem:
             raise HTTPException(status_code=422, detail=problem)
+        direct, a_only = _exceptions(
+            current.direct if body.direct is None else body.direct,
+            current.a_only if body.a_only is None else body.a_only)
+        dns_changed = tuple(a_only) != tuple(current.a_only)
         try:
             with state.store.transaction():
                 state.store.rename_reservation(res_id, name)
+                state.store.set_reservation_exceptions(res_id, direct, a_only)
                 _apply_reservations(state)
+                if dns_changed:
+                    # ponytail: re-applies network 1's tunnel only; another network picks the
+                    # change up on its next apply.
+                    _reapply_or_502(state)
+        except HTTPException:
+            raise
         except Exception as exc:
             raise HTTPException(status_code=502, detail=f"the device was not renamed: {exc}") from exc
     return _reservations_out(state)
@@ -2041,8 +2070,11 @@ def delete_reservation(res_id: int, request: Request,
             raise HTTPException(status_code=404, detail="no such reservation")
         try:
             with state.store.transaction():
+                had_dns = any(r.id == res_id and r.a_only for r in state.store.list_reservations())
                 state.store.delete_reservation(res_id)
                 _apply_reservations(state)
+                if had_dns:
+                    _reapply_or_502(state)
         except Exception as exc:
             raise HTTPException(status_code=502, detail=f"the device was not unpinned: {exc}") from exc
     return _reservations_out(state)

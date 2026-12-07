@@ -742,6 +742,15 @@ def _write_pre_v3_copy(conn: sqlite3.Connection) -> None:
     os.replace(tmp, copy)
 
 
+def _migration_23(conn: sqlite3.Connection) -> None:
+    # Per-device exceptions on a pinned device: direct TCP destinations and A-only domains, each
+    # a comma-separated list ('' = none).
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(dhcp_reservations)").fetchall()}
+    for name in ("direct", "a_only"):
+        if name not in cols:
+            conn.execute(f"ALTER TABLE dhcp_reservations ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
+
+
 # (version, fn) ascending; each runs once when user_version < version.
 _MIGRATIONS = [(1, _migration_1), (2, _migration_2), (3, _migration_3), (4, _migration_4),
                (5, _migration_5), (6, _migration_6), (7, _migration_7), (8, _migration_8),
@@ -749,7 +758,8 @@ _MIGRATIONS = [(1, _migration_1), (2, _migration_2), (3, _migration_3), (4, _mig
                (12, _migration_12), (13, _migration_13), (14, _migration_14),
                (15, _migration_15), (16, _migration_16), (17, _migration_17),
                (18, _migration_18), (19, _migration_19),
-               (20, _migration_20), (21, _migration_21), (22, _migration_22)]
+               (20, _migration_20), (21, _migration_21), (22, _migration_22),
+               (23, _migration_23)]
 
 
 def _assert_supported_schema(conn: sqlite3.Connection) -> int:

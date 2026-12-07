@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Pencil, Pin, PinOff, X } from "lucide-react";
+import { Check, Pencil, Pin, PinOff, Route, X } from "lucide-react";
 import { useState } from "react";
 import type { Network, Reservation, Reservations } from "../../api/client";
 import { useApiWrite, useConnectionBusy } from "../../api/invalidation";
@@ -14,7 +14,8 @@ import { Input } from "../../components/ui/Input";
 import { notifyError, notifyOk } from "../../components/ui/Toaster";
 import { cn } from "../../lib/cn";
 import {
-  MAX_NAME, PIN_HINT, UNPIN_CONFIRM, byUsage, deviceLabel, nameIssue, unpinnedLeases, usageText, windowText,
+  EXCEPTIONS_HINT, MAX_NAME, PIN_HINT, UNPIN_CONFIRM, byUsage, deviceLabel, exceptionsText, nameIssue, splitList,
+  unpinnedLeases, usageText, windowText,
 } from "./devices";
 import { t } from "../../i18n";
 
@@ -25,6 +26,7 @@ export function useDevices() {
   const addReservation = useApiWrite("addReservation");
   const renameReservation = useApiWrite("renameReservation");
   const deleteReservation = useApiWrite("deleteReservation");
+  const setReservationExceptions = useApiWrite("setReservationExceptions");
   const connectionBusy = useConnectionBusy();
 
   function keep(data: Reservations) {
@@ -41,6 +43,12 @@ export function useDevices() {
     onSuccess: (data) => { keep(data); notifyOk(t("device renamed")); },
     onError: (error) => notifyError(error, t("the device was not renamed")),
   });
+  const except = useMutation({
+    mutationFn: ({ id, direct, aOnly }: { id: number; direct: string[]; aOnly: string[] }) =>
+      setReservationExceptions(id, direct, aOnly),
+    onSuccess: (data) => { keep(data); notifyOk(t("exceptions saved")); },
+    onError: (error) => notifyError(error, t("the exceptions were not saved")),
+  });
   const unpin = useMutation({
     mutationFn: (id: number) => deleteReservation(id),
     onSuccess: (data) => { keep(data); notifyOk(t("device unpinned")); },
@@ -50,9 +58,10 @@ export function useDevices() {
   return {
     query: reservations,
     data: reservations.data,
-    busy: pin.isPending || rename.isPending || unpin.isPending || connectionBusy,
+    busy: pin.isPending || rename.isPending || except.isPending || unpin.isPending || connectionBusy,
     pin: (mac: string, ip: string, name: string) => pin.mutate({ mac, ip, name }),
     rename: (id: number, name: string) => rename.mutate({ id, name }),
+    setExceptions: (id: number, direct: string[], aOnly: string[]) => except.mutate({ id, direct, aOnly }),
     unpin: async (id: number) => {
       if (await confirm(UNPIN_CONFIRM, { confirmLabel: t("Unpin") })) unpin.mutate(id);
     },
@@ -61,8 +70,37 @@ export function useDevices() {
 
 export type DevicesState = ReturnType<typeof useDevices>;
 
+function ExceptionsEditor({ device, devices, onDone }: { device: Reservation; devices: DevicesState; onDone: () => void }) {
+  const [direct, setDirect] = useState(device.direct.join(", "));
+  const [aOnly, setAOnly] = useState(device.a_only.join(", "));
+  return (
+    <form
+      className="flex w-full flex-col gap-1.5 pt-1"
+      onSubmit={(event) => {
+        event.preventDefault();
+        devices.setExceptions(device.id, splitList(direct), splitList(aOnly));
+        onDone();
+      }}
+    >
+      <Input aria-label={t("Direct destinations of {ip}", { ip: device.ip })} placeholder="203.0.113.7:443"
+        value={direct} onChange={(event) => setDirect(event.target.value)} className="h-8 font-mono text-xs"
+        autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+      <Input aria-label={t("A-only domains of {ip}", { ip: device.ip })} placeholder="example.com"
+        value={aOnly} onChange={(event) => setAOnly(event.target.value)} className="h-8 font-mono text-xs"
+        autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+      <p className="text-caption text-t3">{EXCEPTIONS_HINT}</p>
+      <span className="flex gap-1.5">
+        <Button size="sm" type="submit" disabled={devices.busy}>{t("Save")}</Button>
+        <Button size="sm" variant="ghost" type="button" onClick={onDone}>{t("Cancel")}</Button>
+      </span>
+    </form>
+  );
+}
+
 function PinnedRow({ device, devices, network }: { device: Reservation; devices: DevicesState; network: Network }) {
   const [editing, setEditing] = useState<string | null>(null);
+  const [routing, setRouting] = useState(false);
+  const exceptions = exceptionsText(device);
   const problem = editing === null ? null : nameIssue(editing);
   // A device with no name of its own and no lease reads as its address, which the row already
   // shows — say nothing rather than print it twice.
@@ -100,6 +138,10 @@ function PinnedRow({ device, devices, network }: { device: Reservation; devices:
             onClick={() => setEditing(device.name)}>
             <Pencil size={13} aria-hidden />
           </Button>
+          <Button size="sm" variant="ghost" aria-label={t("Exceptions of {ip}", { ip: device.ip })} disabled={devices.busy}
+            aria-expanded={routing} onClick={() => setRouting((open) => !open)}>
+            <Route size={13} aria-hidden />
+          </Button>
           <Button size="sm" variant="ghost" aria-label={t("Unpin {ip}", { ip: device.ip })} disabled={devices.busy}
             onClick={() => void devices.unpin(device.id)}>
             <PinOff size={13} aria-hidden />
@@ -107,6 +149,8 @@ function PinnedRow({ device, devices, network }: { device: Reservation; devices:
         </span>
       ) : null}
       {problem ? <p className="w-full text-caption text-bad">{problem}</p> : null}
+      {exceptions && !routing ? <p className="w-full truncate font-mono text-caption text-t3">{exceptions}</p> : null}
+      {routing ? <ExceptionsEditor device={device} devices={devices} onDone={() => setRouting(false)} /> : null}
     </li>
   );
 }

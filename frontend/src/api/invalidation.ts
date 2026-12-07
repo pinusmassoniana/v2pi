@@ -61,6 +61,7 @@ export const INVALIDATES = {
   // Pinning re-renders dnsmasq and the ruleset, so the network card's lease view changes too.
   addReservation: [keys.reservations, keys.network],
   renameReservation: [keys.reservations],
+  setReservationExceptions: [keys.reservations, keys.status],
   deleteReservation: [keys.reservations, keys.network],
   revertGeo: [keys.geo, keys.status, keys.routing],
   resetSettings: [keys.settings, keys.status, keys.network],

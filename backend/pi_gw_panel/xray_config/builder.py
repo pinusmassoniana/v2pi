@@ -208,7 +208,8 @@ def build_config(node: Node, settings: Settings, profile: TuningProfile | None =
                  ipv6_tproxy: bool = False, profile_explicit: bool = False,
                  rw_inbound: dict | None = None, cf_tunnel_keep_ip: bool = True,
                  tailnet_failopen: bool = False,
-                 client_ip_rules: list[tuple[list[str], str]] | None = None) -> dict:
+                 client_ip_rules: list[tuple[list[str], str]] | None = None,
+                 a_only_dns: list[tuple[str, list[str]]] | None = None) -> dict:
     """Build xray config.json.
 
     With ``profile=None, routing=None, tunneled_fetch=False, stats=None`` this is
@@ -238,7 +239,7 @@ def build_config(node: Node, settings: Settings, profile: TuningProfile | None =
     doh_on = profile.doh_enabled if profile is not None else True
     doh_url = profile.doh_url if profile is not None and profile.doh_url else settings.doh_url
     # gateway DNS interception needs a tunnelled resolver present even if a profile disabled DoH
-    if dns_intercept or doh_on:
+    if dns_intercept or doh_on or a_only_dns:
         # Fail closed on a resolver that is not actually encrypted. `validate_profile` rejects a
         # plaintext URL at the API boundary, but that only guards NEW writes: a profile stored
         # before the rule existed, restored from an older backup, or hand-edited in the DB still
@@ -254,6 +255,13 @@ def build_config(node: Node, settings: Settings, profile: TuningProfile | None =
         # of every client to the host/ISP resolver in cleartext. One encrypted resolver that can
         # fail is the right trade against a silent leak that cannot be noticed.
         dns_servers = [{"address": doh_url}]
+        # Per-device A-only domains: the same resolver, asked for IPv4 only and never falling
+        # back, so an AAAA question for these names gets an empty answer.
+        a_only_domains = sorted({d for _, domains in a_only_dns or () for d in domains})
+        if a_only_domains:
+            dns_servers.insert(0, {"address": doh_url,
+                                   "domains": [f"domain:{d}" for d in a_only_domains],
+                                   "queryStrategy": "UseIPv4", "skipFallback": True})
     else:
         # DoH explicitly disabled ⇒ xray resolves through the host resolver in cleartext. That is
         # a leak, so it is never silent: it lands in the backend log the panel exposes.
@@ -434,6 +442,22 @@ def build_config(node: Node, settings: Settings, profile: TuningProfile | None =
         in_tags = ["tproxy-in", "tproxy-in6"] if ipv6_tproxy else ["tproxy-in"]
         cfg["routing"]["rules"].insert(0, {
             "type": "field", "inboundTag": in_tags, "port": 53, "outboundTag": "dns-out"})
+
+    # Per-device A-only DNS: only those devices' :53 goes to xray's resolver (everyone else's DNS
+    # still rides the tunnel as plain traffic). Non-address questions are refused, not dropped:
+    # a dropped HTTPS/SVCB query makes the client wait out a timeout before it asks for A.
+    # Xray 26.11 accepts `nonIPQuery` with a deprecation warning (moving to dns-outbound "rules");
+    # move it when the panel's pinned xray drops it.
+    # ponytail: the domain list is shared by every such device; per-device lists need one dns
+    # server per device keyed by xray's clientIP matching, if two devices ever disagree.
+    a_only_ips = sorted({ip for ip, domains in a_only_dns or () if domains})
+    if a_only_ips:
+        cfg["outbounds"].append({"protocol": "dns", "tag": "dns-a-only",
+                                 "settings": {"nonIPQuery": "reject"}})
+        in_tags = ["tproxy-in", "tproxy-in6"] if ipv6_tproxy else ["tproxy-in"]
+        cfg["routing"]["rules"].insert(0, {
+            "type": "field", "inboundTag": in_tags, "source": a_only_ips, "port": 53,
+            "outboundTag": "dns-a-only"})
 
     # xray StatsService (Wave 3a): per-outbound traffic counters + a local api inbound,
     # with its dispatch rule prepended first. Gated — stats=None keeps the config Wave-0.

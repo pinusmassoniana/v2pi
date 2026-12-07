@@ -192,6 +192,10 @@ class Reservation:
     ip: str           # inside the segment /24, never the gateway's own address
     name: str         # hostname charset; dnsmasq hands it out and the UI shows it
     created_at: int = 0
+    # Per-device exceptions: IPv4 "addr:port" TCP destinations that skip the tunnel and leave
+    # straight through the gateway's WAN, and domains this device is answered A records only for.
+    direct: tuple[str, ...] = ()
+    a_only: tuple[str, ...] = ()
 
 
 @dataclass

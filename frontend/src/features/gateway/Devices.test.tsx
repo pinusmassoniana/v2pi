@@ -6,7 +6,7 @@ import { ApiError } from "../../api/client";
 import { settleConfirm } from "../../components/confirm";
 import { GATEWAY_NETWORK, RESERVATIONS, mockApi, mockGateway } from "../../test/fixtures";
 import { renderApp } from "../../test/renderApp";
-import { byUsage, deviceLabel, nameIssue, unpinnedLeases, usageText, windowText } from "./devices";
+import { byUsage, deviceLabel, exceptionsText, nameIssue, splitList, unpinnedLeases, usageText, windowText } from "./devices";
 
 afterEach(() => act(() => { settleConfirm(false); toast.dismiss(); }));
 
@@ -73,6 +73,19 @@ describe("Gateway › Network — devices (A4/B1)", () => {
     await waitFor(() => expect(api$.renameReservation).toHaveBeenCalledWith(1, "living-room"));
   });
 
+  it("a device's exceptions are edited as lists and shown on its row", async () => {
+    const { api$ } = await openNetwork();
+    await userEvent.click(within(card()).getByRole("button", { name: "Exceptions of 192.168.50.123" }));
+    await userEvent.type(within(card()).getByLabelText("Direct destinations of 192.168.50.123"),
+      "62.83.131.10:443, 176.99.7.87:443");
+    await userEvent.type(within(card()).getByLabelText("A-only domains of 192.168.50.123"), "pnet.pw");
+    await userEvent.click(within(card()).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api$.setReservationExceptions).toHaveBeenCalledWith(
+      1, ["62.83.131.10:443", "176.99.7.87:443"], ["pnet.pw"]));
+    const row = card().querySelector('[data-device-ip="192.168.50.123"]') as HTMLElement;
+    await waitFor(() => expect(row).toHaveTextContent("direct: 62.83.131.10:443, 176.99.7.87:443 · A only: pnet.pw"));
+  });
+
   it("unpinning asks first and says what it costs", async () => {
     const { api$ } = await openNetwork();
     await userEvent.click(within(card()).getByRole("button", { name: "Unpin 192.168.50.123" }));
@@ -129,5 +142,12 @@ describe("device helpers", () => {
     expect(nameIssue("living-room-tv")).toBeNull();
     expect(nameIssue("living room")).toBe("letters, digits and hyphens only");
     expect(nameIssue("tv\ndhcp-script=/tmp/x.sh")).toBe("letters, digits and hyphens only");
+  });
+});
+
+describe("device exceptions helpers", () => {
+  it("split on commas and spaces, and say nothing when there is nothing", () => {
+    expect(splitList(" a.com, b.com  c.com ,")).toEqual(["a.com", "b.com", "c.com"]);
+    expect(exceptionsText({ direct: [], a_only: [] })).toBe("");
   });
 });

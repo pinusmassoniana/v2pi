@@ -113,6 +113,10 @@ class _SafeConn:
             self._closed = True
 
 
+def _csv(text) -> tuple[str, ...]:
+    return tuple(part for part in (text or "").split(",") if part)
+
+
 def _safe_json(row: sqlite3.Row, field: str, fallback, expected_type):
     raw = row[field]
     try:
@@ -712,17 +716,24 @@ class NodeStore:
         rows = self._conn.execute(
             "SELECT * FROM dhcp_reservations ORDER BY ip").fetchall()
         return [Reservation(id=r["id"], mac=r["mac"], ip=r["ip"], name=r["name"],
-                            created_at=r["created_at"]) for r in rows]
+                            created_at=r["created_at"], direct=_csv(r["direct"]),
+                            a_only=_csv(r["a_only"])) for r in rows]
 
     def add_reservation(self, r: Reservation) -> int:
         cur = self._conn.execute(
-            "INSERT INTO dhcp_reservations(mac, ip, name, created_at) VALUES(?, ?, ?, ?)",
-            (r.mac, r.ip, r.name, r.created_at))
+            "INSERT INTO dhcp_reservations(mac, ip, name, created_at, direct, a_only) "
+            "VALUES(?, ?, ?, ?, ?, ?)",
+            (r.mac, r.ip, r.name, r.created_at, ",".join(r.direct), ",".join(r.a_only)))
         self._conn.commit()
         return cur.lastrowid
 
     def rename_reservation(self, res_id: int, name: str) -> None:
         self._conn.execute("UPDATE dhcp_reservations SET name=? WHERE id=?", (name, res_id))
+        self._conn.commit()
+
+    def set_reservation_exceptions(self, res_id: int, direct, a_only) -> None:
+        self._conn.execute("UPDATE dhcp_reservations SET direct=?, a_only=? WHERE id=?",
+                           (",".join(direct), ",".join(a_only), res_id))
         self._conn.commit()
 
     def delete_reservation(self, res_id: int) -> None:

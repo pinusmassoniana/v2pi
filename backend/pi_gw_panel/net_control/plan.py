@@ -70,6 +70,10 @@ class NetPlan:
     # each, and — B1 — one counter pair each in the nft ruleset. Empty is the steady state for a
     # gateway that has pinned nothing, and renders byte-for-byte what it rendered before.
     reservations: tuple[tuple[str, str, str], ...] = ()
+    # Pinned devices' direct destinations, as (device ip, destination ip, tcp port).
+    direct: tuple[tuple[str, str, int], ...] = ()
+    # Pinned devices with A-only domains, as (mac, ip): their IPv6 DNS is refused (see render).
+    v4_dns: tuple[tuple[str, str], ...] = ()
     # Several client networks. This plan is network `net_id`; network 1's plan carries the other
     # networks' plans in `peers` and renders the one gateway ruleset for all of them. With no peers
     # and gateway_access on, every render is byte-identical to the single-network one.
@@ -97,6 +101,7 @@ class NetPlan:
         """Resolve each editable field as store-override-or-config; system knobs
         (tproxy ports / marks / table) stay config-only; kill-switch + ipv6 from k/v flags."""
         ov = {k: (store.get_setting(k) or getattr(s, k)) for k in _EDITABLE}
+        pinned = _reservations(store)
         data_dir = getattr(s, "data_dir", ".")
         multi = hasattr(store, "get_access")      # a real NodeStore, not a test double
         if multi:
@@ -114,7 +119,9 @@ class NetPlan:
             kill_switch=(store.get_setting("kill_switch_enabled") or "1") == "1",
             ipv6_enabled=(store.get_setting("ipv6_enabled") or "0") == "1",
             mgmt_iface=s.mgmt_iface, mgmt_ip=s.mgmt_ip,
-            reservations=tuple((r.mac, r.ip, r.name) for r in _reservations(store)),
+            reservations=tuple((r.mac, r.ip, r.name) for r in pinned),
+            direct=_direct(pinned),
+            v4_dns=tuple((r.mac, r.ip) for r in pinned if getattr(r, "a_only", ())),
             **net,
         )
 
@@ -148,6 +155,27 @@ def peer_plans(s: Settings, store) -> tuple["NetPlan", ...]:
         if up is None:
             up = bool(scoped.get_setting("active_node_id"))
         out.append(replace(plan, tunnel_up=up))
+    return tuple(out)
+
+
+def _direct(pinned) -> tuple[tuple[str, str, int], ...]:
+    """Re-parsed on every read: a hand-edited or restored row must not reach an nft rule unchecked;
+    a row that does not parse is dropped (and logged) rather than taking the ruleset down."""
+    import ipaddress
+    from pi_gw_panel.net_control.render import parse_direct
+    out = []
+    for r in pinned:
+        entries, problem = parse_direct(getattr(r, "direct", ()))
+        try:
+            ipaddress.IPv4Address(r.ip)
+        except ValueError:
+            problem = problem or f"bad device address {r.ip!r}"
+        if problem:
+            _log.warning("ignoring direct destinations of %s: %s", r.ip, problem)
+            continue
+        for entry in entries:
+            dst, _, port = entry.rpartition(":")
+            out.append((r.ip, dst, int(port)))
     return tuple(out)
 
 
