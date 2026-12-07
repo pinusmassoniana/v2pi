@@ -255,13 +255,16 @@ def build_config(node: Node, settings: Settings, profile: TuningProfile | None =
         # of every client to the host/ISP resolver in cleartext. One encrypted resolver that can
         # fail is the right trade against a silent leak that cannot be noticed.
         dns_servers = [{"address": doh_url}]
-        # Per-device A-only domains: the same resolver, asked for IPv4 only and never falling
-        # back, so an AAAA question for these names gets an empty answer.
+        # Per-device A-only domains: the same resolver, asked for IPv4 only. `finalQuery` is what
+        # makes an AAAA question for these names come back empty: without it xray skips a server
+        # whose strategy excludes the type and the next one answers (skipFallback does not stop
+        # that — checked against Xray 26.11).
         a_only_domains = sorted({d for _, domains in a_only_dns or () for d in domains})
         if a_only_domains:
             dns_servers.insert(0, {"address": doh_url,
                                    "domains": [f"domain:{d}" for d in a_only_domains],
-                                   "queryStrategy": "UseIPv4", "skipFallback": True})
+                                   "queryStrategy": "UseIPv4", "skipFallback": True,
+                                   "finalQuery": True})
     else:
         # DoH explicitly disabled ⇒ xray resolves through the host resolver in cleartext. That is
         # a leak, so it is never silent: it lands in the backend log the panel exposes.

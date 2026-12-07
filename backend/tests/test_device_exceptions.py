@@ -77,7 +77,7 @@ def test_xray_answers_the_device_a_records_only_for_its_domains():
     cfg = build_config(node, Settings(), a_only_dns=[(IP, ["example.com"])])
     first = cfg["dns"]["servers"][0]
     assert first["domains"] == ["domain:example.com"] and first["queryStrategy"] == "UseIPv4"
-    assert first["skipFallback"] is True
+    assert first["skipFallback"] is True and first["finalQuery"] is True
     rule = next(r for r in cfg["routing"]["rules"] if r.get("outboundTag") == "dns-a-only")
     assert rule["source"] == [IP] and rule["port"] == 53
     out = next(o for o in cfg["outbounds"] if o["tag"] == "dns-a-only")
