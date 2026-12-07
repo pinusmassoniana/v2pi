@@ -10,8 +10,8 @@ from pi_gw_panel.net_control.plan import NetPlan
 from pi_gw_panel.net_control.render import parse_a_only, parse_direct, render_nft, render_nft6
 from pi_gw_panel.xray_config.builder import build_config
 
-MAC, IP = "1c:f6:4c:3b:62:b3", "192.168.10.21"
-DIRECT = (("192.168.10.21", "62.83.131.10", 443), ("192.168.10.21", "176.99.7.87", 443))
+MAC, IP = "02:00:00:00:00:21", "192.168.10.40"
+DIRECT = (("192.168.10.40", "203.0.113.10", 443), ("192.168.10.40", "198.51.100.87", 443))
 
 
 def _plan(**over):
@@ -19,19 +19,19 @@ def _plan(**over):
 
 
 def test_parsing_is_canonical_and_refuses_what_is_not_a_public_ipv4_destination():
-    assert parse_direct([" 62.83.131.10:443", "62.83.131.10:443"]) == (["62.83.131.10:443"], None)
-    for bad in ("62.83.131.10", "62.83.131.10:0", "192.168.1.5:443", "[2a03::1]:443",
-                "1.2.3.4:443 } accept", "x:443"):
+    assert parse_direct([" 203.0.113.10:443", "203.0.113.10:443"]) == (["203.0.113.10:443"], None)
+    for bad in ("203.0.113.10", "203.0.113.10:0", "192.168.1.5:443", "[2a03::1]:443",
+                "192.0.2.4:443 } accept", "x:443"):
         assert parse_direct([bad])[1], bad
-    assert parse_a_only(["PNET.pw."]) == (["pnet.pw"], None)
-    assert parse_a_only(["pnet.pw; drop"])[1]
+    assert parse_a_only(["EXAMPLE.com."]) == (["example.com"], None)
+    assert parse_a_only(["example.com; drop"])[1]
     assert parse_direct([f"1.2.3.{i}:443" for i in range(9)])[1]      # at most 8
 
 
 def test_single_network_render_skips_the_tunnel_lets_it_out_and_masquerades_it():
     text = render_nft(_plan(kill_switch=True))
     lines = text.splitlines()
-    match = "ip saddr 192.168.10.21 ip daddr 62.83.131.10 tcp dport 443"
+    match = "ip saddr 192.168.10.40 ip daddr 203.0.113.10 tcp dport 443"
     ret = next(i for i, l in enumerate(lines) if match in l and l.endswith("return"))
     tproxy = next(i for i, l in enumerate(lines) if "tproxy ip to" in l)
     assert ret < tproxy
@@ -46,16 +46,16 @@ def test_single_network_render_skips_the_tunnel_lets_it_out_and_masquerades_it()
 
 def test_gateway_render_scopes_the_exception_to_the_devices_own_segment():
     text = render_nft(_plan(gateway_access=False))
-    assert 'ip saddr 192.168.10.21 ip daddr 176.99.7.87 tcp dport 443 return' in text
+    assert 'ip saddr 192.168.10.40 ip daddr 198.51.100.87 tcp dport 443 return' in text
     outside = render_nft(_plan(gateway_access=False, segment_ip="192.168.11.2"))
-    assert "176.99.7.87" not in outside
+    assert "198.51.100.87" not in outside
 
 
 def test_docker_user_accepts_only_the_named_paths():
     rules = _forward_accepts(_plan(lan_access=False), "192.168.1.0/24")
     plan = _plan()
     assert [plan.segment_iface == r[2] and "-d" in r for r in rules[:2]] == [True, True]
-    assert ["62.83.131.10", "443"] == [rules[0][rules[0].index("-d") + 1], rules[0][rules[0].index("--dport") + 1]]
+    assert ["203.0.113.10", "443"] == [rules[0][rules[0].index("-d") + 1], rules[0][rules[0].index("--dport") + 1]]
     assert sum("ESTABLISHED,RELATED" in r for r in rules) == 1
     assert _forward_accepts(replace(plan, direct=(), lan_access=False), "192.168.1.0/24") == []
 
@@ -72,11 +72,11 @@ def test_an_a_only_device_has_its_ipv6_dns_refused_by_mac():
 
 
 def test_xray_answers_the_device_a_records_only_for_its_domains():
-    node = Node(id=1, name="n", address="1.2.3.4", port=443, uuid="u", sni="s",
+    node = Node(id=1, name="n", address="192.0.2.4", port=443, uuid="u", sni="s",
                 public_key="PK", short_id="sid")
-    cfg = build_config(node, Settings(), a_only_dns=[(IP, ["pnet.pw"])])
+    cfg = build_config(node, Settings(), a_only_dns=[(IP, ["example.com"])])
     first = cfg["dns"]["servers"][0]
-    assert first["domains"] == ["domain:pnet.pw"] and first["queryStrategy"] == "UseIPv4"
+    assert first["domains"] == ["domain:example.com"] and first["queryStrategy"] == "UseIPv4"
     assert first["skipFallback"] is True
     rule = next(r for r in cfg["routing"]["rules"] if r.get("outboundTag") == "dns-a-only")
     assert rule["source"] == [IP] and rule["port"] == 53
@@ -97,14 +97,14 @@ def test_the_api_stores_validates_and_renders_the_exceptions(settings, stub_xray
     assert body["reservations"][0]["direct"] == []
 
     patched = c.patch(f"/api/net/reservations/{res_id}", headers=h,
-                      json={"direct": ["62.83.131.10:443", "176.99.7.87:443"], "a_only": ["pnet.pw"]})
+                      json={"direct": ["203.0.113.10:443", "198.51.100.87:443"], "a_only": ["example.com"]})
     assert patched.status_code == 200, patched.json()
     row = patched.json()["reservations"][0]
     assert (row["name"], row["direct"], row["a_only"]) == (
-        "macmini", ["62.83.131.10:443", "176.99.7.87:443"], ["pnet.pw"])
-    assert "ip daddr 62.83.131.10 tcp dport 443 accept" in c.app.state.app_state.net.applied[-1]
+        "macmini", ["203.0.113.10:443", "198.51.100.87:443"], ["example.com"])
+    assert "ip daddr 203.0.113.10 tcp dport 443 accept" in c.app.state.app_state.net.applied[-1]
     # A rename alone keeps the exceptions.
     renamed = c.patch(f"/api/net/reservations/{res_id}", json={"name": "mini"}, headers=h).json()
-    assert renamed["reservations"][0]["a_only"] == ["pnet.pw"]
+    assert renamed["reservations"][0]["a_only"] == ["example.com"]
     assert c.patch(f"/api/net/reservations/{res_id}", json={"a_only": ["bad domain"]},
                    headers=h).status_code == 422

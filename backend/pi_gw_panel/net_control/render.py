@@ -407,8 +407,20 @@ MAX_EXCEPTIONS = 8
 _DOMAIN_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
 
 
+_LOCAL4 = [ipaddress.ip_network(n) for n in
+           ("0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16",
+            "172.16.0.0/12", "192.168.0.0/16")]
+
+
+def _not_routable(address) -> bool:
+    """Anything a private-destination return already keeps off the tunnel, or that cannot be a
+    host on the internet. (`is_global` would also refuse the documentation ranges.)"""
+    return (address.is_multicast or address.is_reserved or address.is_unspecified
+            or any(address in net for net in _LOCAL4))
+
+
 def parse_direct(entries) -> tuple[list[str], str | None]:
-    """'62.83.131.10:443' entries → canonical list, or the first problem. Public IPv4 only: a
+    """'203.0.113.7:443' entries → canonical list, or the first problem. Public IPv4 only: a
     private destination never enters the tunnel anyway, and IPv6 has no masquerade path here."""
     out: list[str] = []
     for raw in entries or ():
@@ -420,7 +432,7 @@ def parse_direct(entries) -> tuple[list[str], str | None]:
             return [], f"{entry!r} must look like 203.0.113.7:443"
         if not sep or not port.isdigit() or not 1 <= int(port) <= 65535:
             return [], f"{entry!r} needs a port 1-65535"
-        if address.version != 4 or not address.is_global:
+        if address.version != 4 or _not_routable(address):
             return [], f"{host} must be a public IPv4 address"
         out.append(f"{address}:{int(port)}")
     out = list(dict.fromkeys(out))

@@ -77,13 +77,13 @@ describe("Gateway › Network — devices (A4/B1)", () => {
     const { api$ } = await openNetwork();
     await userEvent.click(within(card()).getByRole("button", { name: "Exceptions of 192.168.50.123" }));
     await userEvent.type(within(card()).getByLabelText("Direct destinations of 192.168.50.123"),
-      "62.83.131.10:443, 176.99.7.87:443");
-    await userEvent.type(within(card()).getByLabelText("A-only domains of 192.168.50.123"), "pnet.pw");
+      "203.0.113.10:443, 198.51.100.87:443");
+    await userEvent.type(within(card()).getByLabelText("A-only domains of 192.168.50.123"), "example.com");
     await userEvent.click(within(card()).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(api$.setReservationExceptions).toHaveBeenCalledWith(
-      1, ["62.83.131.10:443", "176.99.7.87:443"], ["pnet.pw"]));
+      1, ["203.0.113.10:443", "198.51.100.87:443"], ["example.com"]));
     const row = card().querySelector('[data-device-ip="192.168.50.123"]') as HTMLElement;
-    await waitFor(() => expect(row).toHaveTextContent("direct: 62.83.131.10:443, 176.99.7.87:443 · A only: pnet.pw"));
+    await waitFor(() => expect(row).toHaveTextContent("direct: 203.0.113.10:443, 198.51.100.87:443 · A only: example.com"));
   });
 
   it("unpinning asks first and says what it costs", async () => {
